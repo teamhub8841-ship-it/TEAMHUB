@@ -1068,6 +1068,7 @@ function applyClube(){
   const img = document.querySelector('#screenApp header .crest');
   if(img && src && img.getAttribute('src') !== src){ img.src = src; crestPromise = null; _sponsCache = {key:'', imgs:[]}; }
   const nm = document.querySelector('#screenApp header .club'); if(nm) nm.textContent = c.nome;
+  if(!currentUser){ const ht = document.getElementById('headerTitle'); if(ht) ht.innerHTML = '<span class="ht">Administração</span>'; }
   CLUBE_CURTO = c.curto; LOCAL_CASA = c.campo;
 }
 /* logo do clube: máx. 360 px, mantém a transparência */
@@ -4836,7 +4837,7 @@ async function afterConvShared(c){
 let defSec = 'conta';
 let goDefSec = ()=>{};
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.19-a';
+const APP_VERSAO = 'v2026.12.19-b';
 function renderDefinicoes(wrap){
   wrap.innerHTML = `<div class="def-layout"><div class="def-main">
     <div class="card" data-sec="conta">
