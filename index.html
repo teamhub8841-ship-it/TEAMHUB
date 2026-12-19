@@ -450,6 +450,7 @@ input[type=time]:focus{outline:none;border-color:var(--gold);}
     <div class="field-label" style="margin:0 0 6px 2px;">Admin — a ver dados de:</div>
     <select id="adminUserSelect"></select>
     <button type="button" class="btn btn-secondary" id="adminNovoClube" style="margin-top:8px;">➕ Criar clube</button>
+    <button type="button" class="btn btn-ghost" id="adminApagarConta" style="margin-top:8px;color:var(--danger);display:none;">🗑️ Apagar esta conta</button>
   </div>
 
   <div class="section-bar" id="sectionBar" style="display:none;"></div>
@@ -841,6 +842,22 @@ function openCriarClubeSheet(primeiro){
   };
 }
 document.getElementById('adminNovoClube').onclick = ()=> openCriarClubeSheet(false);
+document.getElementById('adminApagarConta').onclick = async ()=>{
+  const sel = document.getElementById('adminUserSelect'), alvo = adminUsers.find(a=>a.username === sel.value);
+  if(!alvo) return;
+  const principal = !alvo.owner, nAc = adminUsers.filter(a=>a.owner === alvo.username).length;
+  const quem = `<b>${escapeHtml(alvo.username)}</b> (${escapeHtml(alvo.escalao||'')})`;
+  const txt = principal
+    ? `Vai apagar a conta principal ${quem}${nAc?` e os <b>${nAc}</b> acesso(s) ligados a ela`:''}, com <b>todos os dados da equipa</b>: plantel, treinos, jogos, pagamentos e convocatórias.<br><br>Não é possível desfazer na app.`
+    : `Vai apagar o acesso ${quem}, que pertence a ${escapeHtml(alvo.owner)}. Os dados da equipa não são tocados.`;
+  if(!await confirmBox('Apagar conta?', txt, 'Sim, apagar', true)) return;
+  if(principal && !await confirmBox('Tem mesmo a certeza?', `Última confirmação: apagar ${quem} e todos os dados dela.`, 'Apagar definitivamente', true)) return;
+  const r = await api('adminDeleteUser', Object.assign(auth(), {alvo: alvo.username}));
+  if(!r.ok){ showToast(errMsg(r.error), true); return; }
+  adminUsers = adminUsers.filter(a=> !r.removidos.includes(a.username));
+  fillAdminSelect(''); document.getElementById('adminApagarConta').style.display = 'none'; currentUser = null; resetData(); currentTab = 'inicio'; applyClube(); render();
+  showToast(r.principal ? 'Conta apagada' : 'Acesso apagado');
+};
 
 /* administrador do TeamHub: começa sem nenhum clube aberto (logo TeamHub) e escolhe qual ver */
 async function enterAdminMode(){
@@ -852,6 +869,7 @@ async function enterAdminMode(){
   render();
   document.getElementById('adminUserSelect').onchange = async function(){
     const chosen = adminUsers.find(a=>a.username === this.value);
+    document.getElementById('adminApagarConta').style.display = chosen ? 'block' : 'none';
     if(!chosen){ currentUser = null; resetData(); currentTab = 'inicio'; applyClube(); render(); return; }
     currentTab = 'inicio';
     currentUser = chosen;
@@ -4818,7 +4836,7 @@ async function afterConvShared(c){
 let defSec = 'conta';
 let goDefSec = ()=>{};
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.18-a';
+const APP_VERSAO = 'v2026.12.19-a';
 function renderDefinicoes(wrap){
   wrap.innerHTML = `<div class="def-layout"><div class="def-main">
     <div class="card" data-sec="conta">
