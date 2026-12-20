@@ -1276,6 +1276,7 @@ function renderComunicadoList(wrap){
         <div class="card-row"><div class="card-body">
           <div class="card-title">${escapeHtml(c.title || 'Sem assunto')}</div>
           <div class="card-sub">${formatDatePT(c.date)}</div>
+          ${c.criadoPor?`<div class="card-sub" style="margin-top:4px;">Criado por <b>${escapeHtml(c.criadoPor)}</b></div>`:''}
           <div class="card-sub" style="margin-top:6px;">${escapeHtml((c.body||'').replace(/\s+/g,' ').slice(0,110))}${(c.body||'').length>110?'…':''}</div>
         </div>
         <button class="icon-btn del" data-del="${c.id}" aria-label="Eliminar">
@@ -1525,7 +1526,7 @@ function openComShareSheet(c){
 
 function openComunicadoEditor(id){
   const existing = id ? getComunicados().find(x=>x.id===id) : null;
-  const c = existing || {id:uid(), title:'', date:todayISO(), body:'', sign:defaultComSign(), createdAt:Date.now(), updatedAt:Date.now()};
+  const c = existing || {id:uid(), title:'', date:todayISO(), body:'', sign:defaultComSign(), criadoPor:(session&&session.username)||'', createdAt:Date.now(), updatedAt:Date.now()};
   let inList = !!existing;
   openSheetRaw(`
     <h2>${existing ? 'Editar comunicado' : 'Novo comunicado'}</h2>
@@ -1732,6 +1733,7 @@ function planText(pl){
       t += `🕐 ${fmtHora(it.start)}${it.end ? ' às ' + fmtHora(it.end) : ''}\n`;
     }
     if(it.place) t += `🏟️ ${it.place}\n`;
+    if(it.nota && it.kind!=='outra') t += `📝 ${it.nota}\n`;
   });
   return t.trim();
 }
@@ -1742,8 +1744,8 @@ function planBlock(it){
     y += 52; rows.push({k:'tit', t:String(it.titulo||'Atividade').toUpperCase(), y});
     const hora = fmtHora(it.start) + (it.start && it.end ? ' às ' + fmtHora(it.end) : '');
     if(it.start){ y += 54; rows.push({k:'time', t:hora, y}); }
-    if(it.nota){ y += 46; rows.push({k:'comp', t:it.nota, y}); }
     if(it.place){ y += 50; rows.push({k:'place', t:it.place, y}); }
+    if(it.nota){ y += 46; rows.push({k:'nota', t:it.nota, y}); }
     return {g:false, rows, h: y + 30};
   }
   const g = it.kind === 'jogo';
@@ -1754,6 +1756,7 @@ function planBlock(it){
   if(g && it.comp){ y += 46; rows.push({k:'comp', t:String(it.comp).toUpperCase(), y}); }
   if(g){ y += 54; rows.push({k:'match', t:planMatchText(it), y}); }
   if(it.place){ y += 50; rows.push({k:'place', t:it.place, y}); }
+  if(it.nota){ y += 46; rows.push({k:'nota', t:it.nota, y}); }
   return {g, rows, h: y + 30};
 }
 function drawPlanoPoster(canvas, pl, crest, spons){
@@ -1787,6 +1790,7 @@ function drawPlanoPoster(canvas, pl, crest, spons){
     b.rows.forEach(r=>{
       if(r.k === 'day'){ iconArrow(ctx, 0, r.y - 14, 36); ctx.fillStyle = WHITE; ctx.font = `bold 46px ${POSTER_FONT}`; ctx.fillText(r.t, 58, r.y); }
       else if(r.k === 'time'){ iconClock(ctx, 2, r.y - 11, 34); ctx.fillStyle = WHITE; ctx.font = `600 36px ${POSTER_FONT}`; ctx.fillText(r.t, 58, r.y); }
+      else if(r.k === 'nota'){ ctx.fillStyle = BLUE; ctx.font = `italic 600 28px ${POSTER_FONT}`; ctx.fillText(ellipsize(ctx, '📝 ' + r.t, innerW - 58), 58, r.y); }
       else if(r.k === 'tit'){ ctx.fillStyle = BLUE; fitFont(ctx, r.t, 'bold', innerW - 58, 44, 28); ctx.fillText(ellipsize(ctx, r.t, innerW - 58), 58, r.y); }
       else if(r.k === 'comp'){ ctx.fillStyle = BLUE; ctx.font = `bold 28px ${POSTER_FONT}`; ctx.fillText(ellipsize(ctx, r.t, innerW - 58), 58, r.y); }
       else if(r.k === 'match'){ ctx.fillStyle = GOLD; fitFont(ctx, r.t, 'bold', innerW - 58, 48, 28); ctx.fillText(ellipsize(ctx, r.t, innerW - 58), 58, r.y); }
@@ -1847,6 +1851,7 @@ function renderPlanoList(wrap){
         <div class="card-row"><div class="card-body">
           <div class="card-title">🗓️ ${dm(pl.from)} a ${dm(pl.to)}</div>
           <div class="card-sub">${nT} treino${nT===1?'':'s'} · ${nJ} jogo${nJ===1?'':'s'}${nO?` · ${nO} outra${nO===1?'':'s'}`:''}</div>
+          ${pl.criadoPor?`<div class="card-sub" style="margin-top:4px;">Criado por <b>${escapeHtml(pl.criadoPor)}</b></div>`:''}
         </div>
         <button class="icon-btn del" data-del="${pl.id}" aria-label="Eliminar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
@@ -1873,7 +1878,7 @@ function renderPlanoList(wrap){
 function openPlanoEditor(id){
   const existing = id ? getPlanos().find(x=>x.id===id) : null;
   const rg = defaultPlanRange();
-  const pl = existing || {id:uid(), from:rg.from, to:rg.to, items:[], createdAt:Date.now(), updatedAt:Date.now()};
+  const pl = existing || {id:uid(), from:rg.from, to:rg.to, items:[], criadoPor:(session&&session.username)||'', createdAt:Date.now(), updatedAt:Date.now()};
   let inList = !!existing;
   const lastPlace = ()=>{ const it = pl.items.slice().reverse().find(x=>x.kind!=='jogo' && x.kind!=='outra' && x.place); return it ? it.place : LOCAL_CASA; };
   const dayOpts = (sel)=> DIAS_PT.map(d=>`<option ${d===sel?'selected':''}>${d}</option>`).join('');
@@ -1920,6 +1925,8 @@ function openPlanoEditor(id){
         </div>` : ''}
       <div class="field-label">Local${g?' (campo)':''}</div>
       <input type="text" data-f="place" placeholder="Ex.: ${LOCAL_CASA}" value="${escapeHtml(it.place||'')}">
+      <div class="field-label">Nota (opcional)</div>
+      <input type="text" data-f="nota" placeholder="${g ? 'Ex.: Concentração às 08h15' : 'Ex.: Levar equipamento de treino'}" value="${escapeHtml(it.nota||'')}">
     </div>`;
   }
   function sync(){
@@ -2301,6 +2308,7 @@ function renderPJList(wrap){
           <div class="card-title">${escapeHtml(pl.home||'—')} vs ${escapeHtml(pl.away||'—')}</div>
           <div class="card-sub">${pjDiaSemana(pl.date)}, ${formatDatePT(pl.date)}${pl.hora ? ' · ' + fmtHora(pl.hora) : ''}</div>
           ${pjCabecalho(pl) ? `<div class="card-sub" style="margin-top:4px;">${escapeHtml(pjCabecalho(pl))}</div>` : ''}
+          ${pl.criadoPor?`<div class="card-sub" style="margin-top:4px;">Criado por <b>${escapeHtml(pl.criadoPor)}</b></div>`:''}
         </div>
         <button class="icon-btn del" data-del="${pl.id}" aria-label="Eliminar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
@@ -2331,7 +2339,7 @@ function openPJEditor(id){
   const pl = existing || {
     id:uid(), compId: last ? last.compId : (comps0[0] ? comps0[0].id : ''), compName:'', compKind:'campeonato',
     jornada:'', saud:pjSaudacao(), date:todayISO(), home:'', away:'', local:'', maps:'', hora:'', conc:'',
-    body:pjModelo('P'), createdAt:Date.now(), updatedAt:Date.now()
+    body:pjModelo('P'), criadoPor:(session&&session.username)||'', createdAt:Date.now(), updatedAt:Date.now()
   };
   if(!existing){
     const cc = comps0.find(c=>c.id===pl.compId); if(cc){ pl.compName = cc.name; pl.compKind = cc.kind; }
@@ -4877,7 +4885,7 @@ async function afterConvShared(c){
 let defSec = 'conta';
 let goDefSec = ()=>{};
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.20-b';
+const APP_VERSAO = 'v2026.12.20-c';
 function renderDefinicoes(wrap){
   wrap.innerHTML = `<div class="def-layout"><div class="def-main">
     <div class="card" data-sec="conta">
