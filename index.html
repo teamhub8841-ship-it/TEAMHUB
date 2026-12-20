@@ -1718,7 +1718,11 @@ function planText(pl){
   let t = `📝 Plano Semanal ( ${dm(pl.from)} a ${dm(pl.to)} ):\n`;
   planSortedItems(pl).forEach(it=>{
     t += `\n➡️ ${it.day}\n`;
-    if(it.kind==='jogo'){
+    if(it.kind==='outra'){
+      t += `📌 ${it.titulo||'Atividade'}\n`;
+      if(it.start) t += `🕐 ${fmtHora(it.start)}${it.end ? ' às ' + fmtHora(it.end) : ''}\n`;
+      if(it.nota) t += `${it.nota}\n`;
+    }else if(it.kind==='jogo'){
       t += `🕐 ${fmtHora(it.start)}\n\n`;
       if(it.comp) t += `${it.comp}\n`;
       t += `${planMatchText(it)}\n`;
@@ -1731,6 +1735,15 @@ function planText(pl){
 }
 
 function planBlock(it){
+  if(it.kind === 'outra'){
+    const rows = [{k:'day', t:it.day, y:46}]; let y = 46;
+    y += 52; rows.push({k:'tit', t:String(it.titulo||'Atividade').toUpperCase(), y});
+    const hora = fmtHora(it.start) + (it.start && it.end ? ' às ' + fmtHora(it.end) : '');
+    if(it.start){ y += 54; rows.push({k:'time', t:hora, y}); }
+    if(it.nota){ y += 46; rows.push({k:'comp', t:it.nota, y}); }
+    if(it.place){ y += 50; rows.push({k:'place', t:it.place, y}); }
+    return {g:false, rows, h: y + 30};
+  }
   const g = it.kind === 'jogo';
   const hora = g ? fmtHora(it.start) : (fmtHora(it.start) + (it.end ? ' às ' + fmtHora(it.end) : ''));
   const rows = [{k:'day', t: it.day + (g ? '  ·  JOGO' : ''), y:46}];
@@ -1755,7 +1768,7 @@ function drawPlanoPoster(canvas, pl, crest, spons){
   const items = planSortedItems(pl);
   const top = 430, bottom = 1226;
   if(!items.length){
-    ctx.fillStyle = 'rgba(244,251,255,0.4)'; ctx.font = `bold 36px ${POSTER_FONT}`; ctx.fillText('Sem treinos nem jogos.', M, top + 40);
+    ctx.fillStyle = 'rgba(244,251,255,0.4)'; ctx.font = `bold 36px ${POSTER_FONT}`; ctx.fillText('Sem atividades.', M, top + 40);
   }
   const blocks = items.map(planBlock);
   const GAP = 34;
@@ -1772,6 +1785,7 @@ function drawPlanoPoster(canvas, pl, crest, spons){
     b.rows.forEach(r=>{
       if(r.k === 'day'){ iconArrow(ctx, 0, r.y - 14, 36); ctx.fillStyle = WHITE; ctx.font = `bold 46px ${POSTER_FONT}`; ctx.fillText(r.t, 58, r.y); }
       else if(r.k === 'time'){ iconClock(ctx, 2, r.y - 11, 34); ctx.fillStyle = WHITE; ctx.font = `600 36px ${POSTER_FONT}`; ctx.fillText(r.t, 58, r.y); }
+      else if(r.k === 'tit'){ ctx.fillStyle = BLUE; fitFont(ctx, r.t, 'bold', innerW - 58, 44, 28); ctx.fillText(ellipsize(ctx, r.t, innerW - 58), 58, r.y); }
       else if(r.k === 'comp'){ ctx.fillStyle = BLUE; ctx.font = `bold 28px ${POSTER_FONT}`; ctx.fillText(ellipsize(ctx, r.t, innerW - 58), 58, r.y); }
       else if(r.k === 'match'){ ctx.fillStyle = GOLD; fitFont(ctx, r.t, 'bold', innerW - 58, 48, 28); ctx.fillText(ellipsize(ctx, r.t, innerW - 58), 58, r.y); }
       else if(r.k === 'place'){ iconPin(ctx, 4, r.y - 12, 32); ctx.fillStyle = 'rgba(244,251,255,0.85)'; ctx.font = `500 32px ${POSTER_FONT}`; ctx.fillText(ellipsize(ctx, r.t, innerW - 58), 58, r.y); }
@@ -1826,11 +1840,11 @@ function renderPlanoList(wrap){
     <button type="button" class="ghost-btn" id="comBack" style="margin-bottom:14px;">← Comunicação</button>
     <button type="button" class="btn btn-primary" id="plNew" style="margin-bottom:14px;">+ Novo plano semanal</button>
     ${list.length ? `<div class="list">${list.map(pl=>{
-      const nT = pl.items.filter(i=>i.kind!=='jogo').length, nJ = pl.items.filter(i=>i.kind==='jogo').length;
+      const nT = pl.items.filter(i=>i.kind!=='jogo' && i.kind!=='outra').length, nJ = pl.items.filter(i=>i.kind==='jogo').length, nO = pl.items.filter(i=>i.kind==='outra').length;
       return `<div class="card">
         <div class="card-row"><div class="card-body">
           <div class="card-title">🗓️ ${dm(pl.from)} a ${dm(pl.to)}</div>
-          <div class="card-sub">${nT} treino${nT===1?'':'s'} · ${nJ} jogo${nJ===1?'':'s'}</div>
+          <div class="card-sub">${nT} treino${nT===1?'':'s'} · ${nJ} jogo${nJ===1?'':'s'}${nO?` · ${nO} outra${nO===1?'':'s'}`:''}</div>
         </div>
         <button class="icon-btn del" data-del="${pl.id}" aria-label="Eliminar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
@@ -1857,11 +1871,29 @@ function openPlanoEditor(id){
   const rg = defaultPlanRange();
   const pl = existing || {id:uid(), from:rg.from, to:rg.to, items:[], createdAt:Date.now(), updatedAt:Date.now()};
   let inList = !!existing;
-  const lastPlace = ()=>{ const it = pl.items.slice().reverse().find(x=>x.kind!=='jogo' && x.place); return it ? it.place : LOCAL_CASA; };
+  const lastPlace = ()=>{ const it = pl.items.slice().reverse().find(x=>x.kind!=='jogo' && x.kind!=='outra' && x.place); return it ? it.place : LOCAL_CASA; };
   const dayOpts = (sel)=> DIAS_PT.map(d=>`<option ${d===sel?'selected':''}>${d}</option>`).join('');
 
   function rowHtml(it, i){
     const g = it.kind==='jogo';
+    if(it.kind==='outra') return `<div class="plan-row" data-i="${i}">
+      <div class="card-row" style="align-items:center;margin-bottom:6px;">
+        <div class="card-title" style="font-size:15px;">📌 Outra atividade</div>
+        <button type="button" class="icon-btn del" data-rm="${i}" aria-label="Remover">✕</button>
+      </div>
+      <div class="field-label">Atividade</div>
+      <input type="text" data-f="titulo" placeholder="Ex.: Jantar de Natal, Exames médicos" value="${escapeHtml(it.titulo||'')}">
+      <div class="field-label">Dia</div>
+      <select data-f="day">${dayOpts(it.day)}</select>
+      <div class="plan-two">
+        <div><div class="field-label">Hora de início</div><input type="time" data-f="start" value="${escapeHtml(it.start||'')}"></div>
+        <div><div class="field-label">Hora de fim (opcional)</div><input type="time" data-f="end" value="${escapeHtml(it.end||'')}"></div>
+      </div>
+      <div class="field-label">Local (opcional)</div>
+      <input type="text" data-f="place" placeholder="Ex.: Restaurante, Clínica" value="${escapeHtml(it.place||'')}">
+      <div class="field-label">Nota (opcional)</div>
+      <input type="text" data-f="nota" placeholder="Ex.: Levar documento de identificação" value="${escapeHtml(it.nota||'')}">
+    </div>`;
     return `<div class="plan-row" data-i="${i}">
       <div class="card-row" style="align-items:center;margin-bottom:6px;">
         <div class="card-title" style="font-size:15px;">${g ? '⚽ Jogo' : '➡️ Treino'}</div>
@@ -1897,7 +1929,7 @@ function openPlanoEditor(id){
   }
   function paintItems(){
     const box = document.getElementById('plItems');
-    box.innerHTML = pl.items.length ? pl.items.map(rowHtml).join('') : '<div class="card-sub" style="padding:6px 0;">Ainda sem treinos nem jogos. Usa os botões abaixo.</div>';
+    box.innerHTML = pl.items.length ? pl.items.map(rowHtml).join('') : '<div class="card-sub" style="padding:6px 0;">Ainda sem atividades. Usa os botões abaixo.</div>';
     if(typeof plSchedule === 'function') plSchedule();
     box.querySelectorAll('[data-rm]').forEach(b=> b.onclick = ()=>{ sync(); pl.items.splice(+b.dataset.rm,1); paintItems(); });
     box.querySelectorAll('[data-ha]').forEach(b=> b.onclick = ()=>{
@@ -1919,6 +1951,7 @@ function openPlanoEditor(id){
       <button type="button" class="ghost-btn" id="plAddT" style="justify-content:center;">+ Treino</button>
       <button type="button" class="ghost-btn" id="plAddJ" style="justify-content:center;">+ Jogo</button>
     </div>
+    <button type="button" class="ghost-btn" id="plAddO" style="justify-content:center;width:100%;margin-top:8px;">+ Outra atividade</button>
     <div class="field-label">Pré-visualização do cartaz</div>
     <canvas id="plCanvas" width="${POSTER_W}" height="${POSTER_H}" style="width:100%;height:auto;border-radius:14px;border:1px solid rgba(255,255,255,0.1);"></canvas>
     <div class="stack" style="margin-top:14px;">
@@ -1944,12 +1977,13 @@ function openPlanoEditor(id){
   plRedraw();
   document.getElementById('plAddT').onclick = ()=>{ sync(); pl.items.push({id:uid(), kind:'treino', day:'Terça-feira', start:'18:30', end:'19:45', place:lastPlace()}); paintItems(); };
   document.getElementById('plAddJ').onclick = ()=>{ sync(); pl.items.push({id:uid(), kind:'jogo', day:'Sábado', start:'09:00', comp:'', opp:'', home:true, place:LOCAL_CASA}); paintItems(); };
+  document.getElementById('plAddO').onclick = ()=>{ sync(); pl.items.push({id:uid(), kind:'outra', titulo:'', day:'Sexta-feira', start:'20:00', end:'', place:'', nota:''}); paintItems(); };
   const persist = async ()=>{
     sync();
     if(!inList){ getPlanos().push(pl); inList = true; }
     try{ await saveUserData(); return true; }catch(e){ showToast('Falha ao guardar — verifica a ligação', true); return false; }
   };
-  const ok = ()=>{ sync(); if(!pl.items.length){ showToast('Acrescenta pelo menos um treino ou jogo', true); return false; } return true; };
+  const ok = ()=>{ sync(); if(!pl.items.length){ showToast('Acrescenta pelo menos uma atividade', true); return false; } return true; };
   document.getElementById('plClose').onclick = ()=>{ closeSheet(); render(); };
   document.getElementById('plPrev').onclick = async ()=>{
     if(!ok()) return;
@@ -4837,7 +4871,7 @@ async function afterConvShared(c){
 let defSec = 'conta';
 let goDefSec = ()=>{};
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.19-b';
+const APP_VERSAO = 'v2026.12.20-a';
 function renderDefinicoes(wrap){
   wrap.innerHTML = `<div class="def-layout"><div class="def-main">
     <div class="card" data-sec="conta">
