@@ -1282,13 +1282,15 @@ function renderComunicadoList(wrap){
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
         </button></div>
         <div class="card-actions">
+          <button class="pill-btn pill-send" data-view="${c.id}" style="flex:1;">👁️ Ver cartaz</button>
           <button class="pill-btn pill-open" data-edit="${c.id}" style="flex:1;">Editar</button>
-          <button class="pill-btn pill-send" data-send="${c.id}" style="flex:1;">Enviar cartaz</button>
+          <button class="pill-btn pill-send" data-send="${c.id}" style="flex:1;">Enviar</button>
         </div>
       </div>`).join('')}</div>`
       : `<div class="empty-state"><div class="big">📄</div><p>Ainda não há comunicados.<br>Carrega em “Novo comunicado” para criar o primeiro.</p></div>`}`;
   document.getElementById('comBack').onclick = ()=>{ comView = 'menu'; render(); };
   document.getElementById('comNew').onclick = ()=> openComunicadoEditor(null);
+  wrap.querySelectorAll('[data-view]').forEach(b=> b.onclick = async ()=>{ const c = getComunicados().find(x=>x.id===b.dataset.view); if(c) openPosterPreview(await comPosterCanvas(c)); });
   wrap.querySelectorAll('[data-edit]').forEach(b=> b.onclick = ()=> openComunicadoEditor(b.dataset.edit));
   wrap.querySelectorAll('[data-send]').forEach(b=> b.onclick = ()=>{
     const c = getComunicados().find(x=>x.id===b.dataset.send); if(c) openComShareSheet(c);
@@ -1850,12 +1852,14 @@ function renderPlanoList(wrap){
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
         </button></div>
         <div class="card-actions">
+          <button class="pill-btn pill-send" data-view="${pl.id}" style="flex:1;">👁️ Ver cartaz</button>
           <button class="pill-btn pill-open" data-edit="${pl.id}" style="flex:1;">Editar</button>
           <button class="pill-btn pill-send" data-send="${pl.id}" style="flex:1;">Enviar</button>
         </div></div>`; }).join('')}</div>`
       : `<div class="empty-state"><div class="big">🗓️</div><p>Ainda não há planos semanais.<br>Carrega em “Novo plano semanal” para criar o primeiro.</p></div>`}`;
   document.getElementById('comBack').onclick = ()=>{ comView = 'menu'; render(); };
   document.getElementById('plNew').onclick = ()=> openPlanoEditor(null);
+  wrap.querySelectorAll('[data-view]').forEach(b=> b.onclick = async ()=>{ const pl = getPlanos().find(x=>x.id===b.dataset.view); if(pl) openPosterPreview(await planPosterCanvas(pl)); });
   wrap.querySelectorAll('[data-edit]').forEach(b=> b.onclick = ()=> openPlanoEditor(b.dataset.edit));
   wrap.querySelectorAll('[data-send]').forEach(b=> b.onclick = ()=>{ const pl = getPlanos().find(x=>x.id===b.dataset.send); if(pl) openPlanShareSheet(pl); });
   wrap.querySelectorAll('[data-del]').forEach(b=> b.onclick = async ()=>{
@@ -2302,12 +2306,14 @@ function renderPJList(wrap){
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
         </button></div>
         <div class="card-actions">
+          <button class="pill-btn pill-send" data-view="${pl.id}" style="flex:1;">👁️ Ver cartaz</button>
           <button class="pill-btn pill-open" data-edit="${pl.id}" style="flex:1;">Editar</button>
           <button class="pill-btn pill-send" data-send="${pl.id}" style="flex:1;">Enviar</button>
         </div></div>`).join('')}</div>`
       : `<div class="empty-state"><div class="big">🧩</div><p>Ainda não há planos de jogo.<br>Carrega em “Novo plano de jogo” para criar o primeiro.</p></div>`}`;
   document.getElementById('comBack').onclick = ()=>{ comView = 'menu'; render(); };
   document.getElementById('pjNew').onclick = ()=> openPJEditor(null);
+  wrap.querySelectorAll('[data-view]').forEach(b=> b.onclick = async ()=>{ const pl = getPJs().find(x=>x.id===b.dataset.view); if(pl) openPosterPreview(await pjPosterCanvas(pl)); });
   wrap.querySelectorAll('[data-edit]').forEach(b=> b.onclick = ()=> openPJEditor(b.dataset.edit));
   wrap.querySelectorAll('[data-send]').forEach(b=> b.onclick = ()=>{ const pl = getPJs().find(x=>x.id===b.dataset.send); if(pl) openPJShareSheet(pl); });
   wrap.querySelectorAll('[data-del]').forEach(b=> b.onclick = async ()=>{
@@ -4871,7 +4877,7 @@ async function afterConvShared(c){
 let defSec = 'conta';
 let goDefSec = ()=>{};
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.20-a';
+const APP_VERSAO = 'v2026.12.20-b';
 function renderDefinicoes(wrap){
   wrap.innerHTML = `<div class="def-layout"><div class="def-main">
     <div class="card" data-sec="conta">
