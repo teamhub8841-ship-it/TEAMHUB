@@ -4615,6 +4615,66 @@ function drawPoster(canvas, data, crest, spons){
   drawSponsorsStrip(ctx, W, POSTER_H, spons);
 }
 
+/* folha de assinaturas dos convocados (A4, fundo branco, para imprimir e assinar à mão) */
+const SIG_H = 1527;
+function sigPlayers(c){
+  return sortedPlayers().filter(p=> c.called[p.id] || p.id === c.captain || p.id === c.vice);
+}
+function drawSigPoster(canvas, c, crest){
+  canvas.width = POSTER_W; canvas.height = SIG_H;
+  const ctx = canvas.getContext('2d'); if(!ctx) return;
+  const W = POSTER_W, H = SIG_H, M = 72, INK = '#111111', GREY = '#666666';
+  const d = posterData(c), list = sigPlayers(c);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+
+  let tx = M;
+  if(crest && crest.width){
+    const ch = 110, cw = ch * crest.width / crest.height;
+    ctx.drawImage(crest, M, 50, cw, ch); tx = M + cw + 26;
+  }
+  ctx.fillStyle = INK; ctx.font = `bold 44px ${POSTER_FONT}`;
+  drawClubName(ctx, tx, 98, 142, W - M - tx - (d.escalao ? 220 : 0));
+  if(d.escalao){
+    ctx.textAlign = 'right'; ctx.fillStyle = INK;
+    fitFont(ctx, d.escalao.toUpperCase(), 'bold', 200, 40, 22);
+    ctx.fillText(ctx.measureText(d.escalao.toUpperCase()).width > 200 ? ellipsize(ctx, d.escalao.toUpperCase(), 200) : d.escalao.toUpperCase(), W - M, 122);
+    ctx.textAlign = 'left';
+  }
+  ctx.fillStyle = INK; ctx.fillRect(M, 190, W - 2*M, 5);
+
+  ctx.fillStyle = INK; fitFont(ctx, 'ASSINATURAS CONVOCADOS', 'bold', W - 2*M, 66, 40);
+  ctx.fillText('ASSINATURAS CONVOCADOS', M, 280);
+
+  const colW = (W - 2*M - 40) / 2, xR = M + colW + 40;
+  [['DIA DO JOGO', d.date, M, colW], ['EQUIPA ADVERSÁRIA', d.opponent, xR, colW]].forEach(f=>{
+    ctx.fillStyle = GREY; ctx.font = `bold 22px ${POSTER_FONT}`; ctx.fillText(f[0], f[2], 342);
+    ctx.fillStyle = INK;
+    if(f[1]){ fitFont(ctx, f[1], 'bold', f[3], 40, 24); ctx.fillText(ellipsize(ctx, f[1], f[3]), f[2], 392); }
+    else { ctx.fillStyle = '#bbbbbb'; ctx.font = `bold 40px ${POSTER_FONT}`; ctx.fillText('—', f[2], 392); }
+  });
+
+  /* tabela: nome à esquerda, linha para assinar à frente */
+  const top = 470, bottom = H - 70, sigX = M + 470;
+  ctx.fillStyle = GREY; ctx.font = `bold 22px ${POSTER_FONT}`;
+  ctx.fillText('CONVOCADO', M, top);
+  ctx.fillText('ASSINATURA', sigX, top);
+  ctx.fillStyle = INK; ctx.fillRect(M, top + 14, W - 2*M, 3);
+  const n = Math.max(list.length, 1), y0 = top + 17;
+  const lineH = Math.min(78, (bottom - y0) / n);
+  const fs = Math.max(20, Math.min(36, Math.floor(lineH * 0.46)));
+  list.forEach((p, i)=>{
+    const base = y0 + (i + 1) * lineH - lineH * 0.18;
+    ctx.fillStyle = INK; fitFont(ctx, p.name, 'bold', sigX - M - 30, fs, 16);
+    ctx.fillText(ellipsize(ctx, p.name, sigX - M - 30), M, base);
+    ctx.fillStyle = INK; ctx.fillRect(sigX, base + 4, W - M - sigX, 2);
+  });
+  if(!list.length){
+    ctx.fillStyle = '#999999'; ctx.font = `bold 28px ${POSTER_FONT}`;
+    ctx.fillText('Ainda não há convocados.', M, y0 + 60);
+  }
+}
+
 let crestPromise = null;
 function loadCrest(){
   if(crestPromise) return crestPromise;
@@ -4637,6 +4697,8 @@ async function redrawPoster(){
   if(document.getElementById('posterCanvas') !== canvas) return;
   const conv = getConv();
   if(conv) drawPoster(canvas, posterData(conv), crest, spons);
+  const sc = document.getElementById('sigCanvas');
+  if(sc && conv) drawSigPoster(sc, conv, crest);
 }
 let posterTimer;
 function schedulePoster(){ clearTimeout(posterTimer); posterTimer = setTimeout(redrawPoster, 60); }
@@ -4821,6 +4883,13 @@ function renderConvEditor(wrap, c){
       <button type="button" class="btn btn-primary" id="cvShare">Partilhar cartaz</button>
       <div class="conv-status" id="cvStatus"></div>
     </div>
+
+    <div class="card conv-block poster-wrap">
+      <div class="card-title">Assinaturas convocados</div>
+      <div class="card-sub" style="margin-top:2px;">Folha em branco para imprimir: dia do jogo, adversário e uma linha para cada convocado assinar.</div>
+      <canvas id="sigCanvas" width="${POSTER_W}" height="${SIG_H}" style="background:#fff;"></canvas>
+      <button type="button" class="btn btn-primary" id="cvSigShare">Partilhar assinaturas</button>
+    </div>
   `;
 
   const upd = ()=>{ document.getElementById('cvCount').textContent = `${calledCount()}/${players.length} convocados`; };
@@ -4873,6 +4942,7 @@ function renderConvEditor(wrap, c){
   document.getElementById('cvAll').onclick = ()=> setAll(true);
   document.getElementById('cvNone').onclick = ()=> setAll(false);
   document.getElementById('cvShare').onclick = openShareConvSheet;
+  document.getElementById('cvSigShare').onclick = openShareSigSheet;
 
   redrawPoster();
 }
@@ -4964,6 +5034,34 @@ function openShareConvSheet(){
   };
 }
 
+function openShareSigSheet(){
+  const canvas = document.getElementById('sigCanvas'), c = getConv();
+  if(!canvas || !c) return;
+  const name = convFileBase(c).replace(/^Convocados/, 'Assinaturas_Convocados') + '.pdf';
+  const mkDoc = ()=>{
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({unit:'mm', format:'a4'});
+    doc.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, 210, 297);
+    return doc;
+  };
+  openSheetRaw(`
+    <h2>Partilhar assinaturas</h2>
+    <p style="color:var(--muted);font-size:13.5px;margin-top:-8px;">Folha A4 em PDF, pronta a imprimir.</p>
+    <div class="stack" style="margin-top:4px;">
+      <button class="btn btn-primary" id="sgMail">Email (PDF)<br><span style="font-size:11.5px;font-weight:600;opacity:.8;">${escapeHtml(currentUser.email)}</span></button>
+      <button class="btn btn-secondary" id="sgWhats">WhatsApp / outra app (PDF)</button>
+      <button class="btn btn-secondary" id="sgDown">Descarregar PDF</button>
+      <button class="btn btn-ghost" id="sgClose">Fechar</button>
+    </div>`);
+  document.getElementById('sgClose').onclick = closeSheet;
+  document.getElementById('sgMail').onclick = async ()=>{
+    const doc = mkDoc(); closeSheet(); showToast('A gerar PDF e a enviar...');
+    await shareOrEmailPDF(doc, name, {toEmail: currentUser.email, emailSubject: name.replace('.pdf','').replace(/_/g,' '), emailBody: `Folha de assinaturas dos convocados${c.date ? ' — ' + formatDatePT(c.date) : ''}${String(c.opponent||'').trim() ? ' vs ' + String(c.opponent).trim() : ''}.`});
+  };
+  document.getElementById('sgWhats').onclick = ()=>{ const doc = mkDoc(); closeSheet(); shareOrEmailPDF(doc, name); };
+  document.getElementById('sgDown').onclick = ()=>{ const doc = mkDoc(); closeSheet(); fallbackDownloadBlob(doc.output('blob'), name); };
+}
+
 /* depois de partilhar: a convocatória fica guardada na lista e oferece-se criar outra */
 async function afterConvShared(c){
   c.sharedAt = Date.now(); c.updatedAt = c.sharedAt;
@@ -4989,7 +5087,7 @@ async function afterConvShared(c){
 let defSec = 'conta';
 let goDefSec = ()=>{};
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.21-d';
+const APP_VERSAO = 'v2026.12.22-a';
 function renderDefinicoes(wrap){
   wrap.innerHTML = `<div class="def-layout"><div class="def-main">
     <div class="card" data-sec="conta">
