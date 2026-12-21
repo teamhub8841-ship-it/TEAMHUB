@@ -1328,8 +1328,8 @@ function renderComunicadoList(wrap){
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
         </button></div>
         <div class="card-actions">
-          <button class="pill-btn pill-send" data-view="${c.id}" style="flex:1;">👁️ Ver cartaz</button>
-          <button class="pill-btn pill-send" data-prt="${c.id}" title="Imprimir" aria-label="Imprimir" style="flex:0 0 auto;">🖨️</button>
+          <button class="pill-btn pill-send" data-view="${c.id}" title="Ver cartaz" aria-label="Ver cartaz" style="flex:0 0 auto;min-width:54px;justify-content:center;font-size:18px;">👁️</button>
+          <button class="pill-btn pill-send" data-prt="${c.id}" title="Imprimir" aria-label="Imprimir" style="flex:0 0 auto;min-width:54px;justify-content:center;font-size:18px;">🖨️</button>
           <button class="pill-btn pill-open" data-edit="${c.id}" style="flex:1;">Editar</button>
           <button class="pill-btn pill-send" data-send="${c.id}" style="flex:1;">Enviar</button>
         </div>
@@ -1906,8 +1906,8 @@ function renderPlanoList(wrap){
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
         </button></div>
         <div class="card-actions">
-          <button class="pill-btn pill-send" data-view="${pl.id}" style="flex:1;">👁️ Ver cartaz</button>
-          <button class="pill-btn pill-send" data-prt="${pl.id}" title="Imprimir" aria-label="Imprimir" style="flex:0 0 auto;">🖨️</button>
+          <button class="pill-btn pill-send" data-view="${pl.id}" title="Ver cartaz" aria-label="Ver cartaz" style="flex:0 0 auto;min-width:54px;justify-content:center;font-size:18px;">👁️</button>
+          <button class="pill-btn pill-send" data-prt="${pl.id}" title="Imprimir" aria-label="Imprimir" style="flex:0 0 auto;min-width:54px;justify-content:center;font-size:18px;">🖨️</button>
           <button class="pill-btn pill-open" data-edit="${pl.id}" style="flex:1;">Editar</button>
           <button class="pill-btn pill-send" data-send="${pl.id}" style="flex:1;">Enviar</button>
         </div></div>`; }).join('')}</div>`
@@ -2365,8 +2365,8 @@ function renderPJList(wrap){
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
         </button></div>
         <div class="card-actions">
-          <button class="pill-btn pill-send" data-view="${pl.id}" style="flex:1;">👁️ Ver cartaz</button>
-          <button class="pill-btn pill-send" data-prt="${pl.id}" title="Imprimir" aria-label="Imprimir" style="flex:0 0 auto;">🖨️</button>
+          <button class="pill-btn pill-send" data-view="${pl.id}" title="Ver cartaz" aria-label="Ver cartaz" style="flex:0 0 auto;min-width:54px;justify-content:center;font-size:18px;">👁️</button>
+          <button class="pill-btn pill-send" data-prt="${pl.id}" title="Imprimir" aria-label="Imprimir" style="flex:0 0 auto;min-width:54px;justify-content:center;font-size:18px;">🖨️</button>
           <button class="pill-btn pill-open" data-edit="${pl.id}" style="flex:1;">Editar</button>
           <button class="pill-btn pill-send" data-send="${pl.id}" style="flex:1;">Enviar</button>
         </div></div>`).join('')}</div>`
@@ -5105,7 +5105,7 @@ async function afterConvShared(c){
 let defSec = 'conta';
 let goDefSec = ()=>{};
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.22-d';
+const APP_VERSAO = 'v2026.12.22-e';
 function renderDefinicoes(wrap){
   wrap.innerHTML = `<div class="def-layout"><div class="def-main">
     <div class="card" data-sec="conta">
