@@ -1180,6 +1180,7 @@ function render(){
   else if(currentTab==='relatorios'){ fab.style.display='none'; renderRelatorios(wrap); }
   else if(currentTab==='comunicacao'){ fab.style.display='none'; renderComunicacao(wrap); }
   else if(currentTab==='definicoes'){ fab.style.display='none'; renderDefinicoes(wrap); }
+  try{ paintPrintButton(); }catch(e){}
   if(ehTreinador() && (currentTab==='mensalidades' || currentTab==='comunicacao')){
     wrap.insertAdjacentHTML('afterbegin', '<div class="ro-banner">🔒 Perfil <b>Treinador</b>: nesta secção só podes consultar.</div>');
   }
@@ -1328,6 +1329,7 @@ function renderComunicadoList(wrap){
         </button></div>
         <div class="card-actions">
           <button class="pill-btn pill-send" data-view="${c.id}" style="flex:1;">👁️ Ver cartaz</button>
+          <button class="pill-btn pill-send" data-prt="${c.id}" title="Imprimir" aria-label="Imprimir" style="flex:0 0 auto;">🖨️</button>
           <button class="pill-btn pill-open" data-edit="${c.id}" style="flex:1;">Editar</button>
           <button class="pill-btn pill-send" data-send="${c.id}" style="flex:1;">Enviar</button>
         </div>
@@ -1336,6 +1338,7 @@ function renderComunicadoList(wrap){
   document.getElementById('comBack').onclick = ()=>{ comView = 'menu'; render(); };
   document.getElementById('comNew').onclick = ()=> openComunicadoEditor(null);
   wrap.querySelectorAll('[data-view]').forEach(b=> b.onclick = async ()=>{ const c = getComunicados().find(x=>x.id===b.dataset.view); if(c) openPosterPreview(await comPosterCanvas(c)); });
+  wrap.querySelectorAll('[data-prt]').forEach(b=> b.onclick = async ()=>{ const c = getComunicados().find(x=>x.id===b.dataset.prt); if(c) printCanvasA4(await comPosterCanvas(c), c.title||'Comunicado'); });
   wrap.querySelectorAll('[data-edit]').forEach(b=> b.onclick = ()=> openComunicadoEditor(b.dataset.edit));
   wrap.querySelectorAll('[data-send]').forEach(b=> b.onclick = ()=>{
     const c = getComunicados().find(x=>x.id===b.dataset.send); if(c) openComShareSheet(c);
@@ -1726,10 +1729,12 @@ function openPosterPreview(canvas, opts){
     <img alt="Pré-visualização" src="${canvas.toDataURL('image/png')}" style="max-width:min(100%,520px);max-height:calc(100vh - 190px);width:auto;height:auto;object-fit:contain;border-radius:14px;border:1px solid rgba(255,255,255,0.12);box-shadow:0 20px 50px -20px rgba(0,0,0,0.8);">
     <div style="display:flex;gap:10px;width:min(100%,520px);">
       <button type="button" class="btn btn-secondary" id="ppBack" style="flex:1;">← ${opts.onSend ? 'Voltar a editar' : 'Fechar'}</button>
+      <button type="button" class="btn btn-secondary" id="ppPrint" style="flex:0 0 auto;" aria-label="Imprimir">🖨️ Imprimir</button>
       ${opts.onSend ? `<button type="button" class="btn btn-primary" id="ppSend" style="flex:1;">${opts.sendLabel || 'Enviar'}</button>` : ''}
     </div>`;
   document.body.appendChild(d);
   document.getElementById('ppBack').onclick = ()=> d.remove();
+  document.getElementById('ppPrint').onclick = ()=> printCanvasA4(canvas, 'Cartaz');
   const s = document.getElementById('ppSend');
   if(s) s.onclick = ()=>{ d.remove(); opts.onSend(); };
 }
@@ -1902,6 +1907,7 @@ function renderPlanoList(wrap){
         </button></div>
         <div class="card-actions">
           <button class="pill-btn pill-send" data-view="${pl.id}" style="flex:1;">👁️ Ver cartaz</button>
+          <button class="pill-btn pill-send" data-prt="${pl.id}" title="Imprimir" aria-label="Imprimir" style="flex:0 0 auto;">🖨️</button>
           <button class="pill-btn pill-open" data-edit="${pl.id}" style="flex:1;">Editar</button>
           <button class="pill-btn pill-send" data-send="${pl.id}" style="flex:1;">Enviar</button>
         </div></div>`; }).join('')}</div>`
@@ -1909,6 +1915,7 @@ function renderPlanoList(wrap){
   document.getElementById('comBack').onclick = ()=>{ comView = 'menu'; render(); };
   document.getElementById('plNew').onclick = ()=> openPlanoEditor(null);
   wrap.querySelectorAll('[data-view]').forEach(b=> b.onclick = async ()=>{ const pl = getPlanos().find(x=>x.id===b.dataset.view); if(pl) openPosterPreview(await planPosterCanvas(pl)); });
+  wrap.querySelectorAll('[data-prt]').forEach(b=> b.onclick = async ()=>{ const pl = getPlanos().find(x=>x.id===b.dataset.prt); if(pl) printCanvasA4(await planPosterCanvas(pl), 'Plano semanal'); });
   wrap.querySelectorAll('[data-edit]').forEach(b=> b.onclick = ()=> openPlanoEditor(b.dataset.edit));
   wrap.querySelectorAll('[data-send]').forEach(b=> b.onclick = ()=>{ const pl = getPlanos().find(x=>x.id===b.dataset.send); if(pl) openPlanShareSheet(pl); });
   wrap.querySelectorAll('[data-del]').forEach(b=> b.onclick = async ()=>{
@@ -2359,6 +2366,7 @@ function renderPJList(wrap){
         </button></div>
         <div class="card-actions">
           <button class="pill-btn pill-send" data-view="${pl.id}" style="flex:1;">👁️ Ver cartaz</button>
+          <button class="pill-btn pill-send" data-prt="${pl.id}" title="Imprimir" aria-label="Imprimir" style="flex:0 0 auto;">🖨️</button>
           <button class="pill-btn pill-open" data-edit="${pl.id}" style="flex:1;">Editar</button>
           <button class="pill-btn pill-send" data-send="${pl.id}" style="flex:1;">Enviar</button>
         </div></div>`).join('')}</div>`
@@ -2366,6 +2374,7 @@ function renderPJList(wrap){
   document.getElementById('comBack').onclick = ()=>{ comView = 'menu'; render(); };
   document.getElementById('pjNew').onclick = ()=> openPJEditor(null);
   wrap.querySelectorAll('[data-view]').forEach(b=> b.onclick = async ()=>{ const pl = getPJs().find(x=>x.id===b.dataset.view); if(pl) openPosterPreview(await pjPosterCanvas(pl)); });
+  wrap.querySelectorAll('[data-prt]').forEach(b=> b.onclick = async ()=>{ const pl = getPJs().find(x=>x.id===b.dataset.prt); if(pl) printCanvasA4(await pjPosterCanvas(pl), 'Plano de jogo'); });
   wrap.querySelectorAll('[data-edit]').forEach(b=> b.onclick = ()=> openPJEditor(b.dataset.edit));
   wrap.querySelectorAll('[data-send]').forEach(b=> b.onclick = ()=>{ const pl = getPJs().find(x=>x.id===b.dataset.send); if(pl) openPJShareSheet(pl); });
   wrap.querySelectorAll('[data-del]').forEach(b=> b.onclick = async ()=>{
@@ -2863,9 +2872,9 @@ function renderPresencas(subhead, wrap, fab){
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
             Marcar presenças
           </button>
-          <div style="flex:1;display:flex;flex-direction:column;gap:8px;"><button class="pill-btn pill-open" data-action="view" data-id="${t.id}" title="Ver" aria-label="Ver" style="width:100%;justify-content:center;border-color:var(--gold,#f5c400);color:var(--gold,#f5c400);">
+          <div style="flex:1;display:flex;flex-direction:column;gap:8px;"><div style="display:flex;gap:8px;"><button class="pill-btn pill-open" data-action="view" data-id="${t.id}" title="Ver" aria-label="Ver" style="flex:1;justify-content:center;border-color:var(--gold,#f5c400);color:var(--gold,#f5c400);">
             <svg style="width:22px;height:22px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-          </button><button class="pill-btn pill-send" data-action="send" data-id="${t.id}" style="width:100%;">
+          </button><button class="pill-btn pill-open" data-action="print" data-id="${t.id}" title="Imprimir" aria-label="Imprimir" style="flex:1;justify-content:center;border-color:var(--gold,#f5c400);">🖨️</button></div><button class="pill-btn pill-send" data-action="send" data-id="${t.id}" style="width:100%;">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
             Enviar PDF
           </button></div>
@@ -2892,6 +2901,9 @@ function renderPresencas(subhead, wrap, fab){
     });
     wrap.querySelectorAll('[data-action="view"]').forEach(el=>{
       el.onclick = ()=> openTreinoView(el.dataset.id);
+    });
+    wrap.querySelectorAll('[data-action="print"]').forEach(el=>{
+      el.onclick = ()=> openTreinoView(el.dataset.id, true);
     });
   }
 
@@ -3403,7 +3415,8 @@ function openSendTrainingSheet(trainingId, justSaved){
 }
 
 /* pré-visualização (o mesmo conteúdo do PDF, legível em qualquer telemóvel) */
-function openDocView(titulo, sub, bodyHtml, onSend){
+function openDocView(titulo, sub, bodyHtml, onSend, soImprimir){
+  if(soImprimir){ printHtmlDoc(titulo, sub, bodyHtml); return; }
   const old = document.getElementById('docView'); if(old) old.remove();
   const d = document.createElement('div');
   d.id = 'docView';
@@ -3417,13 +3430,15 @@ function openDocView(titulo, sub, bodyHtml, onSend){
     </div>
     <div style="display:flex;gap:10px;width:min(100%,560px);">
       <button type="button" class="btn btn-secondary" id="dvBack" style="flex:1;">← Fechar</button>
+      <button type="button" class="btn btn-secondary" id="dvPrint" style="flex:0 0 auto;" aria-label="Imprimir">🖨️</button>
       <button type="button" class="btn btn-primary" id="dvSend" style="flex:1;">Enviar PDF</button>
     </div>`;
   document.body.appendChild(d);
   document.getElementById('dvBack').onclick = ()=> d.remove();
+  document.getElementById('dvPrint').onclick = ()=> printHtmlDoc(titulo, sub, bodyHtml);
   document.getElementById('dvSend').onclick = ()=>{ d.remove(); onSend(); };
 }
-function openTreinoView(id){
+function openTreinoView(id, soImprimir){
   const t = userData.trainings.find(x=>x.id===id); if(!t) return;
   const nP = userData.players.filter(p=>t.attendance && t.attendance[p.id]).length;
   const td = 'padding:5px 6px;border-bottom:1px solid #e5e5e5;font-size:13px;vertical-align:top;';
@@ -3435,9 +3450,9 @@ function openTreinoView(id){
   openDocView(`${escapeHtml(currentUser.escalao)} — Treino do dia ${formatDatePT(t.date)}`,
     `${nP}/${userData.players.length} presentes${t.criadoPor?` · criado por ${escapeHtml(t.criadoPor)}`:''}`,
     `<table style="width:100%;border-collapse:collapse;"><thead><tr><th style="${th}">Jogador</th><th style="${th}">Presença</th><th style="${th}">Observação</th></tr></thead><tbody>${rows}</tbody></table>`,
-    ()=> openSendTrainingSheet(id, false));
+    ()=> openSendTrainingSheet(id, false), soImprimir);
 }
-function openJogoView(id){
+function openJogoView(id, soImprimir){
   const g = userData.games.find(x=>x.id===id); if(!g) return;
   const hasScore = g.scoreUs!=='' && g.scoreUs!=null && g.scoreThem!=='' && g.scoreThem!=null;
   const td = 'padding:5px 6px;border-bottom:1px solid #e5e5e5;font-size:13px;';
@@ -3449,7 +3464,7 @@ function openJogoView(id){
     `Local: ${g.home?'Casa':'Fora'} · Resultado: ${hasScore ? escapeHtml(scoreLine(g)) : 'não registado'}`,
     `<table style="width:100%;border-collapse:collapse;"><thead><tr><th style="${th}">Convocados (${called.length})</th><th style="${th}">Posição</th><th style="${th}text-align:center;">Golos</th></tr></thead><tbody>${rows||`<tr><td colspan="3" style="${td}color:#777;">Sem convocados.</td></tr>`}</tbody></table>`
     + (not.length ? `<div style="font-size:12px;color:#555;margin-top:10px;"><b>Não convocados:</b> ${not.map(p=>escapeHtml(p.name)).join(', ')}</div>` : ''),
-    ()=> openSendGameSheet(id, false));
+    ()=> openSendGameSheet(id, false), soImprimir);
 }
 
 function buildTreinoPDF(t){
@@ -3678,9 +3693,9 @@ function renderJogos(subhead, wrap, fab){
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
             Editar jogo
           </button>
-          <div style="flex:1;display:flex;flex-direction:column;gap:8px;"><button class="pill-btn pill-open" data-action="view" data-id="${g.id}" title="Ver" aria-label="Ver" style="width:100%;justify-content:center;border-color:var(--gold,#f5c400);color:var(--gold,#f5c400);">
+          <div style="flex:1;display:flex;flex-direction:column;gap:8px;"><div style="display:flex;gap:8px;"><button class="pill-btn pill-open" data-action="view" data-id="${g.id}" title="Ver" aria-label="Ver" style="flex:1;justify-content:center;border-color:var(--gold,#f5c400);color:var(--gold,#f5c400);">
             <svg style="width:22px;height:22px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-          </button><button class="pill-btn pill-send" data-action="send" data-id="${g.id}" style="width:100%;">
+          </button><button class="pill-btn pill-open" data-action="print" data-id="${g.id}" title="Imprimir" aria-label="Imprimir" style="flex:1;justify-content:center;border-color:var(--gold,#f5c400);">🖨️</button></div><button class="pill-btn pill-send" data-action="send" data-id="${g.id}" style="width:100%;">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
             Enviar PDF
           </button></div>
@@ -3707,6 +3722,9 @@ function renderJogos(subhead, wrap, fab){
     });
     wrap.querySelectorAll('[data-action="view"]').forEach(el=>{
       el.onclick = ()=> openJogoView(el.dataset.id);
+    });
+    wrap.querySelectorAll('[data-action="print"]').forEach(el=>{
+      el.onclick = ()=> openJogoView(el.dataset.id, true);
     });
   }
 
@@ -4888,7 +4906,7 @@ function renderConvEditor(wrap, c){
       <div class="card-title">Assinaturas convocados</div>
       <div class="card-sub" style="margin-top:2px;">Folha em branco para imprimir: dia do jogo, adversário e uma linha para cada convocado assinar.</div>
       <canvas id="sigCanvas" width="${POSTER_W}" height="${SIG_H}" style="background:#fff;"></canvas>
-      <button type="button" class="btn btn-primary" id="cvSigShare">Partilhar assinaturas</button>
+      <button type="button" class="btn btn-primary" id="cvSigShare">🖨️ Imprimir</button>
     </div>
   `;
 
@@ -4942,7 +4960,7 @@ function renderConvEditor(wrap, c){
   document.getElementById('cvAll').onclick = ()=> setAll(true);
   document.getElementById('cvNone').onclick = ()=> setAll(false);
   document.getElementById('cvShare').onclick = openShareConvSheet;
-  document.getElementById('cvSigShare').onclick = openShareSigSheet;
+  document.getElementById('cvSigShare').onclick = ()=>{ const cv = document.getElementById('sigCanvas'); if(cv) printCanvasA4(cv, 'Assinaturas convocados'); };
 
   redrawPoster();
 }
@@ -5087,7 +5105,7 @@ async function afterConvShared(c){
 let defSec = 'conta';
 let goDefSec = ()=>{};
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.22-b';
+const APP_VERSAO = 'v2026.12.22-d';
 function renderDefinicoes(wrap){
   wrap.innerHTML = `<div class="def-layout"><div class="def-main">
     <div class="card" data-sec="conta">
@@ -5156,6 +5174,65 @@ function printCanvasA4(canvas, titulo){
   document.body.appendChild(f);
   setTimeout(()=>{ const x = document.getElementById('prtFrame'); if(x) x.remove(); }, 120000);
 }
+/* imprime um documento de texto/tabelas (fundo branco, A4) pela janela de impressão do aparelho */
+function printHtmlDoc(titulo, sub, bodyHtml){
+  const old = document.getElementById('prtFrame'); if(old) old.remove();
+  const f = document.createElement('iframe');
+  f.id = 'prtFrame';
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+  const nome = (typeof clube==='function' && clube().nome) || 'TeamHub';
+  f.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(titulo||'TeamHub')}</title>
+  <style>
+  @page{size:A4;margin:14mm}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
+  html,body{margin:0;padding:0;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;font-size:13px}
+  .ph{border-bottom:3px solid #111;padding-bottom:6px;margin-bottom:12px}
+  .ph .c{font-size:12px;color:#444;font-weight:700;text-transform:uppercase}
+  .ph h1{font-size:20px;margin:2px 0 0}
+  .ph .s{font-size:12px;color:#555;margin-top:2px}
+  table:not([style*="border-spacing"]){border-collapse:collapse;width:100%}
+  table:not([style*="border-spacing"]) th,table:not([style*="border-spacing"]) td{border-bottom:1px solid #ccc;padding:4px 6px;text-align:left}
+  .card{border:1px solid #bbb;border-radius:6px;padding:7px 10px;margin:0 0 7px;page-break-inside:avoid}
+  .card-row{display:flex;align-items:center;gap:10px}
+  .card-body{flex:1}
+  .card-title{font-weight:700;font-size:14px}
+  .card-sub,.card-meta{font-size:12px;color:#444}
+  .tag{display:inline-block;border:1px solid #999;border-radius:10px;padding:0 6px;font-size:11px;margin-right:4px}
+  .list{display:block}
+  svg{display:none}
+  img{max-width:100%}
+  tr{page-break-inside:avoid}
+  </style></head><body>
+  <div class="ph"><div class="c">${escapeHtml(nome)}</div><h1>${titulo||''}</h1>${sub?`<div class="s">${sub}</div>`:''}</div>
+  ${bodyHtml}
+  </body></html>`;
+  f.onload = ()=>{ setTimeout(()=>{ try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ showToast('Não foi possível abrir a impressão neste aparelho', true); } }, 150); };
+  document.body.appendChild(f);
+  setTimeout(()=>{ const x = document.getElementById('prtFrame'); if(x) x.remove(); }, 120000);
+}
+/* imprime o que está no ecrã (sem botões) */
+function printScreen(titulo){
+  const wrap = document.getElementById('listWrap'); if(!wrap) return;
+  const c = wrap.cloneNode(true);
+  c.querySelectorAll('#prtScreenRow,.ro-banner,button,.ghost-btn,.pill-btn,.icon-btn,.fab,nav,input,textarea').forEach(e=>e.remove());
+  c.querySelectorAll('select').forEach(sel=>{ const sp = document.createElement('span'); sp.textContent = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : ''; sp.style.fontWeight = '700'; sel.replaceWith(sp); });
+  printHtmlDoc(titulo, new Date().toLocaleDateString('pt-PT'), c.innerHTML);
+}
+function paintPrintButton(){
+  const wrap = document.getElementById('listWrap'); if(!wrap) return;
+  let titulo = '';
+  if(currentTab==='plantel' && plantelView!=='arquivo') titulo = 'Plantel';
+  else if(currentTab==='plantel') titulo = 'Atletas arquivados';
+  else if(currentTab==='mensalidades') titulo = pagSec==='ativ' ? 'Pagamentos — Atividades' : (mensView==='mapa' ? 'Mapa de mensalidades' : 'Pagamentos — Mensalidades');
+  else if(currentTab==='relatorios' && wrap.querySelector('#relBack')){
+    const t = wrap.querySelector('.card-title'); titulo = t ? t.textContent.trim() : 'Relatório';
+  }
+  else if(currentTab==='relatorios' && wrap.querySelector('[data-rel-back],#relBack')) titulo = 'Relatório';
+  if(!titulo) return;
+  wrap.insertAdjacentHTML('afterbegin', '<div id="prtScreenRow" style="display:flex;justify-content:flex-end;margin-bottom:10px;"><button type="button" class="ghost-btn" id="prtScreen">🖨️ Imprimir</button></div>');
+  document.getElementById('prtScreen').onclick = ()=> printScreen(titulo);
+}
+
 function printTestCanvas(){
   const cv = document.createElement('canvas'); cv.width = POSTER_W; cv.height = SIG_H;
   const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
