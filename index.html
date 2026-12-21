@@ -2863,13 +2863,12 @@ function renderPresencas(subhead, wrap, fab){
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
             Marcar presenças
           </button>
-          <button class="pill-btn pill-open" data-action="view" data-id="${t.id}" title="Ver" aria-label="Ver" style="flex:0 0 auto;">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-          </button>
-          <button class="pill-btn pill-send" data-action="send" data-id="${t.id}" style="flex:1;">
+          <div style="flex:1;display:flex;flex-direction:column;gap:8px;"><button class="pill-btn pill-open" data-action="view" data-id="${t.id}" title="Ver" aria-label="Ver" style="width:100%;justify-content:center;border-color:var(--gold,#f5c400);color:var(--gold,#f5c400);">
+            <svg style="width:22px;height:22px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button><button class="pill-btn pill-send" data-action="send" data-id="${t.id}" style="width:100%;">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
             Enviar PDF
-          </button>
+          </button></div>
         </div>
       </div>`;
     }).join('')}</div>`;
@@ -3679,13 +3678,12 @@ function renderJogos(subhead, wrap, fab){
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
             Editar jogo
           </button>
-          <button class="pill-btn pill-open" data-action="view" data-id="${g.id}" title="Ver" aria-label="Ver" style="flex:0 0 auto;">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-          </button>
-          <button class="pill-btn pill-send" data-action="send" data-id="${g.id}" style="flex:1;">
+          <div style="flex:1;display:flex;flex-direction:column;gap:8px;"><button class="pill-btn pill-open" data-action="view" data-id="${g.id}" title="Ver" aria-label="Ver" style="width:100%;justify-content:center;border-color:var(--gold,#f5c400);color:var(--gold,#f5c400);">
+            <svg style="width:22px;height:22px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button><button class="pill-btn pill-send" data-action="send" data-id="${g.id}" style="width:100%;">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
             Enviar PDF
-          </button>
+          </button></div>
         </div>
       </div>`;
     }).join('')}</div>`;
@@ -4991,7 +4989,7 @@ async function afterConvShared(c){
 let defSec = 'conta';
 let goDefSec = ()=>{};
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.21-c';
+const APP_VERSAO = 'v2026.12.21-d';
 function renderDefinicoes(wrap){
   wrap.innerHTML = `<div class="def-layout"><div class="def-main">
     <div class="card" data-sec="conta">
