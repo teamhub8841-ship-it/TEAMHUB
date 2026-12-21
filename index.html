@@ -5086,8 +5086,8 @@ async function afterConvShared(c){
    =================================================================== */
 let defSec = 'conta';
 let goDefSec = ()=>{};
-const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.22-a';
+const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
+const APP_VERSAO = 'v2026.12.22-b';
 function renderDefinicoes(wrap){
   wrap.innerHTML = `<div class="def-layout"><div class="def-main">
     <div class="card" data-sec="conta">
@@ -5111,6 +5111,7 @@ function renderDefinicoes(wrap){
     <div class="card" id="patCard" data-sec="patrocinios"></div>
     <div class="card" id="teamCard" data-sec="acessos"></div>
     <div class="card" id="bdayCard" data-sec="avisos"></div>
+    <div class="card" id="prtCard" data-sec="impressora"></div>
     <div class="card" id="backupCard" data-sec="copias"></div>
     <div class="card" data-sec="privacidade">${privacidadeHtml()}</div>
     <div class="card" id="adminCard" data-sec="admin"></div>
@@ -5132,7 +5133,61 @@ function renderDefinicoes(wrap){
   paintTeamCard();
   paintBdayCard();
   paintBackupCard();
+  paintPrinterCard();
   paintAdminCard();
+}
+
+/* ---------- Impressora ---------- */
+/* imprime uma imagem (canvas) em A4 pela janela de impressão do aparelho */
+function printCanvasA4(canvas, titulo){
+  const url = canvas.toDataURL('image/png');
+  const old = document.getElementById('prtFrame'); if(old) old.remove();
+  const f = document.createElement('iframe');
+  f.id = 'prtFrame';
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+  f.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(titulo||'TeamHub')}</title>
+    <style>@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}img{display:block;width:210mm;height:297mm;object-fit:contain}</style></head>
+    <body><img src="${url}"></body></html>`;
+  f.onload = ()=>{
+    const img = f.contentDocument && f.contentDocument.querySelector('img');
+    const go = ()=>{ try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ showToast('Não foi possível abrir a impressão neste aparelho', true); } };
+    if(img && !img.complete) img.onload = go; else go();
+  };
+  document.body.appendChild(f);
+  setTimeout(()=>{ const x = document.getElementById('prtFrame'); if(x) x.remove(); }, 120000);
+}
+function printTestCanvas(){
+  const cv = document.createElement('canvas'); cv.width = POSTER_W; cv.height = SIG_H;
+  const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  ctx.fillStyle = '#fff'; ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle = '#111'; ctx.lineWidth = 6; ctx.strokeRect(30,30,W-60,H-60);
+  ctx.fillStyle = '#111'; ctx.textAlign = 'center';
+  ctx.font = `bold 84px ${POSTER_FONT}`; ctx.fillText('TeamHub', W/2, 380);
+  ctx.font = `bold 46px ${POSTER_FONT}`; ctx.fillText('Página de teste da impressora', W/2, 470);
+  ctx.font = `34px ${POSTER_FONT}`;
+  ctx.fillText(((typeof clube==='function' && clube().nome) || '') , W/2, 560);
+  ctx.fillText(new Date().toLocaleString('pt-PT'), W/2, 620);
+  ctx.font = `bold 30px ${POSTER_FONT}`; ctx.fillText('Se consegues ler isto, a impressora está a funcionar.', W/2, 760);
+  ctx.fillRect(120, 900, W-240, 4); ctx.fillRect(120, 1000, W-240, 4);
+  ctx.font = `26px ${POSTER_FONT}`; ctx.fillText('Margens e linhas: verifica se nada ficou cortado.', W/2, 1130);
+  return cv;
+}
+function paintPrinterCard(){
+  const el = document.getElementById('prtCard'); if(!el) return;
+  const ua = navigator.userAgent || '';
+  const dev = /iPhone|iPad|iPod/.test(ua) ? 'ios' : /Android/.test(ua) ? 'android' : 'pc';
+  const tip = {
+    ios: 'No iPhone/iPad a impressão é por <b>AirPrint</b>: a impressora tem de estar ligada à mesma rede Wi‑Fi e ser compatível com AirPrint. Não é preciso adicionar nada: aparece na lista ao imprimir.',
+    android: 'No Android: <b>Definições do telemóvel › Dispositivos ligados › Preferências de ligação › Impressão › Serviço de impressão predefinido</b> (ou "Adicionar serviço") e liga a impressora Wi‑Fi ou Bluetooth. Depois volta aqui e faz o teste.',
+    pc: 'No computador: adiciona a impressora nas definições do Windows/Mac (<b>Impressoras e scanners › Adicionar</b>, Wi‑Fi ou Bluetooth). Depois faz o teste aqui.'
+  }[dev];
+  el.innerHTML = `
+    <div class="card-title">🖨️ Impressora</div>
+    <div class="card-sub" style="margin-top:4px;line-height:1.5;">Uma app no navegador não consegue ligar-se diretamente a uma impressora. Usa as impressoras que o aparelho já tem (Wi‑Fi ou Bluetooth) e abre a janela de impressão para escolheres.</div>
+    <div class="bday-note" style="margin-top:12px;line-height:1.5;">${tip}</div>
+    <button class="btn btn-primary" id="prtAdd" style="margin-top:14px;">Escolher impressora e imprimir teste</button>
+    <div class="card-sub" style="margin-top:10px;">Na janela que abrir, escolhe a impressora (ou "Adicionar impressora") e imprime. A seguir decidimos em que ecrãs aparece o botão Imprimir.</div>`;
+  document.getElementById('prtAdd').onclick = ()=> printCanvasA4(printTestCanvas(), 'TeamHub — teste de impressora');
 }
 
 /* ---------- Nova época: época, escalão, competições, adversários ---------- */
