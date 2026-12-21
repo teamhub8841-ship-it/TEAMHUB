@@ -5227,7 +5227,7 @@ async function afterConvShared(c){
 let defSec = 'conta';
 let goDefSec = ()=>{};
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.23-a';
+const APP_VERSAO = 'v2026.12.23-b';
 function renderDefinicoes(wrap){
   wrap.innerHTML = `<div class="def-layout"><div class="def-main">
     <div class="card" data-sec="conta">
@@ -5797,14 +5797,16 @@ function parseCircular(texto, clubKey, escTok){
     const hm = l.match(/(\d{1,2})[:hH](\d{2})\b/); const h = hm ? String(hm[1]).padStart(2,'0')+':'+hm[2] : '';
     const nm = l.match(/\b(\d{3}\.\d{2}\.\d{3}\.\d)\b/); const num = nm ? nm[1] : '';
     let r = l.replace(d[0], ' ').replace(hm ? hm[0] : '', ' ').replace(num, ' ').replace(/\s+/g,' ').trim();
-    const sp = r.match(/^(.*?)\s+(?:x|X|-)\s+(.*)$/); if(!sp) return;
+    // formato "6068 - U.D. Beiriz   2145 - Aguçadoura F.C." (circulares com o código do clube)
+    const ci = r.replace(/\s*-\s*$/,'').match(/^(\d{3,5})\s*-\s*(.+?)\s+(\d{3,5})\s*-\s*(.+)$/);
+    const sp = ci ? [r, ci[2], ci[4]] : r.match(/^(.*?)\s+(?:x|X|-)\s+(.*)$/); if(!sp) return;
     let casa = sp[1].trim(), fora = sp[2].trim(), prova = '';
     // tira o nome da prova do início (ex.: "C.D. FUT 9 / SUB-12", "TAÇA AF PORTO / MASTERS")
     const pm = casa.match(/^(.*?(?:SUB-?\s?\d+|SENIORES|JUNIORES|JUVENIS|INICIADOS|INFANTIS|BENJAMINS|TRAQUINAS|PETIZES|MASTERS|VETERANOS)(?:\s*\/\s*(?:I{1,3}|IV)?\s*DIVIS[ÃA]O(?:\s+(?:HONRA|ELITE))?)?(?:\s+(?:FUTSAL|FEM))?)\s+(\S.*)$/i);
     if(pm){ prova = pm[1].trim(); casa = pm[2].trim(); }
     else { const tm = casa.match(/^(TA[ÇC]A[^/]*\/\s*\S+)\s+(\S.*)$/i); if(tm){ prova = tm[1].trim(); casa = tm[2].trim(); } }
     if(escTok && prova && !escTok.test(prova)) return;       // outro escalão
-    if(escTok && !prova && !escTok.test(l)) return;
+    if(escTok && !prova && /SUB-?\s?\d+/i.test(l) && !escTok.test(l)) return;   // só recusa se a linha indicar outro escalão
     if(casa.toLowerCase().indexOf(key) < 0 && fora.toLowerCase().indexOf(key) < 0) return;
     const sig = num || (iso+'|'+casa+'|'+fora);
     if(vistos.has(sig)) return; vistos.add(sig);
