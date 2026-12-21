@@ -2863,6 +2863,10 @@ function renderPresencas(subhead, wrap, fab){
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
             Marcar presenças
           </button>
+          <button class="pill-btn pill-open" data-action="view" data-id="${t.id}" style="flex:0 0 auto;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            Ver
+          </button>
           <button class="pill-btn pill-send" data-action="send" data-id="${t.id}" style="flex:1;">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
             Enviar PDF
@@ -2887,6 +2891,9 @@ function renderPresencas(subhead, wrap, fab){
     });
     wrap.querySelectorAll('[data-action="send"]').forEach(el=>{
       el.onclick = ()=> openSendTrainingSheet(el.dataset.id, false);
+    });
+    wrap.querySelectorAll('[data-action="view"]').forEach(el=>{
+      el.onclick = ()=> openTreinoView(el.dataset.id);
     });
   }
 
@@ -3397,6 +3404,56 @@ function openSendTrainingSheet(trainingId, justSaved){
   };
 }
 
+/* pré-visualização (o mesmo conteúdo do PDF, legível em qualquer telemóvel) */
+function openDocView(titulo, sub, bodyHtml, onSend){
+  const old = document.getElementById('docView'); if(old) old.remove();
+  const d = document.createElement('div');
+  d.id = 'docView';
+  d.style.cssText = 'position:fixed;inset:0;z-index:1000;background:#030a0e;display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 16px calc(16px + env(safe-area-inset-bottom));overflow:auto;';
+  d.innerHTML = `
+    <div style="font-weight:800;font-size:16px;color:var(--white);">Pré-visualização do PDF</div>
+    <div style="width:min(100%,560px);background:#fff;color:#111;border-radius:12px;padding:16px 16px 12px;box-shadow:0 20px 50px -20px rgba(0,0,0,0.8);">
+      <div style="font-weight:800;font-size:15px;">${titulo}</div>
+      <div style="font-size:12px;color:#555;margin:2px 0 10px;">${sub||''}</div>
+      ${bodyHtml}
+    </div>
+    <div style="display:flex;gap:10px;width:min(100%,560px);">
+      <button type="button" class="btn btn-secondary" id="dvBack" style="flex:1;">← Fechar</button>
+      <button type="button" class="btn btn-primary" id="dvSend" style="flex:1;">Enviar PDF</button>
+    </div>`;
+  document.body.appendChild(d);
+  document.getElementById('dvBack').onclick = ()=> d.remove();
+  document.getElementById('dvSend').onclick = ()=>{ d.remove(); onSend(); };
+}
+function openTreinoView(id){
+  const t = userData.trainings.find(x=>x.id===id); if(!t) return;
+  const nP = userData.players.filter(p=>t.attendance && t.attendance[p.id]).length;
+  const td = 'padding:5px 6px;border-bottom:1px solid #e5e5e5;font-size:13px;vertical-align:top;';
+  const rows = userData.players.map(p=>{
+    const ok = t.attendance && t.attendance[p.id], ob = (t.obs && t.obs[p.id]) || '';
+    return `<tr><td style="${td}font-weight:600;">${escapeHtml(p.name)}</td><td style="${td}white-space:nowrap;color:${ok?'#0a7a3a':'#b3261e'};font-weight:700;">${ok?'Presente':'Falta'}</td><td style="${td}color:#444;">${escapeHtml(ob)}</td></tr>`;
+  }).join('');
+  const th = 'text-align:left;padding:5px 6px;font-size:12px;border-bottom:2px solid #111;';
+  openDocView(`${escapeHtml(currentUser.escalao)} — Treino do dia ${formatDatePT(t.date)}`,
+    `${nP}/${userData.players.length} presentes${t.criadoPor?` · criado por ${escapeHtml(t.criadoPor)}`:''}`,
+    `<table style="width:100%;border-collapse:collapse;"><thead><tr><th style="${th}">Jogador</th><th style="${th}">Presença</th><th style="${th}">Observação</th></tr></thead><tbody>${rows}</tbody></table>`,
+    ()=> openSendTrainingSheet(id, false));
+}
+function openJogoView(id){
+  const g = userData.games.find(x=>x.id===id); if(!g) return;
+  const hasScore = g.scoreUs!=='' && g.scoreUs!=null && g.scoreThem!=='' && g.scoreThem!=null;
+  const td = 'padding:5px 6px;border-bottom:1px solid #e5e5e5;font-size:13px;';
+  const th = 'text-align:left;padding:5px 6px;font-size:12px;border-bottom:2px solid #111;';
+  const called = userData.players.filter(p=>g.calledUp && g.calledUp[p.id]);
+  const not = userData.players.filter(p=>!(g.calledUp && g.calledUp[p.id]));
+  const rows = called.map(p=>`<tr><td style="${td}font-weight:600;">${escapeHtml(p.name)}</td><td style="${td}">${g.starters && g.starters[p.id] ? 'Titular' : 'Suplente'}</td><td style="${td}text-align:center;">${(g.goals && g.goals[p.id])||0}</td></tr>`).join('');
+  openDocView(`${escapeHtml(currentUser.escalao)} vs ${escapeHtml(g.opponent)} — ${formatDatePT(g.date)}`,
+    `Local: ${g.home?'Casa':'Fora'} · Resultado: ${hasScore ? escapeHtml(scoreLine(g)) : 'não registado'}`,
+    `<table style="width:100%;border-collapse:collapse;"><thead><tr><th style="${th}">Convocados (${called.length})</th><th style="${th}">Posição</th><th style="${th}text-align:center;">Golos</th></tr></thead><tbody>${rows||`<tr><td colspan="3" style="${td}color:#777;">Sem convocados.</td></tr>`}</tbody></table>`
+    + (not.length ? `<div style="font-size:12px;color:#555;margin-top:10px;"><b>Não convocados:</b> ${not.map(p=>escapeHtml(p.name)).join(', ')}</div>` : ''),
+    ()=> openSendGameSheet(id, false));
+}
+
 function buildTreinoPDF(t){
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
@@ -3623,6 +3680,10 @@ function renderJogos(subhead, wrap, fab){
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
             Editar jogo
           </button>
+          <button class="pill-btn pill-open" data-action="view" data-id="${g.id}" style="flex:0 0 auto;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            Ver
+          </button>
           <button class="pill-btn pill-send" data-action="send" data-id="${g.id}" style="flex:1;">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
             Enviar PDF
@@ -3647,6 +3708,9 @@ function renderJogos(subhead, wrap, fab){
     });
     wrap.querySelectorAll('[data-action="send"]').forEach(el=>{
       el.onclick = ()=> openSendGameSheet(el.dataset.id, false);
+    });
+    wrap.querySelectorAll('[data-action="view"]').forEach(el=>{
+      el.onclick = ()=> openJogoView(el.dataset.id);
     });
   }
 
@@ -4929,7 +4993,7 @@ async function afterConvShared(c){
 let defSec = 'conta';
 let goDefSec = ()=>{};
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.21-a';
+const APP_VERSAO = 'v2026.12.21-b';
 function renderDefinicoes(wrap){
   wrap.innerHTML = `<div class="def-layout"><div class="def-main">
     <div class="card" data-sec="conta">
