@@ -92,10 +92,10 @@ header{
 .th-hatwrap{position:relative;display:inline-block;flex-shrink:0;line-height:0;}
 .th-hat{position:absolute;pointer-events:none;display:none;}
 body.natal .th-hat{display:block;}
-.th-hatwrap.small .th-hat{width:30px;height:30px;left:-9px;top:-17px;}
+.th-hatwrap.small .th-hat{width:30px;height:26px;left:6px;top:-13px;transform:rotate(-10deg);transform-origin:50% 100%;}
 .th-hatwrap.big{display:block;margin:0 auto 18px;width:110px;height:110px;}
 .th-hatwrap.big .logo-big{margin-bottom:0;}
-.th-hatwrap.big .th-hat{width:74px;height:74px;left:-16px;top:-40px;}
+.th-hatwrap.big .th-hat{width:70px;height:61px;left:24px;top:-46px;transform:rotate(-10deg);transform-origin:50% 100%;}
 #thSnow{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:15;display:none;}
 body.natal #thSnow{display:block;}
 .crest{width:42px;height:42px;object-fit:contain;filter:drop-shadow(0 3px 10px rgba(0,0,0,0.5));flex-shrink:0;}
@@ -119,6 +119,25 @@ body.natal #thSnow{display:block;}
 .def-nav button.on{background:var(--gold);color:#0a1f2b;border-color:var(--gold);}
 .def-nav button.sub{font-size:12.5px;padding:8px 12px;}
 .def-nav button.sub.on{background:#2fa8e0;color:#04202e;border-color:#2fa8e0;}
+
+.def-list{display:flex;flex-direction:column;gap:6px;}
+.def-grp{font-size:11.5px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;color:var(--muted);margin:14px 4px 2px;}
+.def-row{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:1px solid rgba(255,255,255,0.1);background:var(--bg-1,#0f2a38);color:inherit;font-family:inherit;padding:14px 14px;border-radius:16px;cursor:pointer;min-height:64px;}
+.def-row:active{background:rgba(255,255,255,0.08);}
+.def-row .dr-ico{font-size:26px;width:36px;text-align:center;flex-shrink:0;}
+.def-row .dr-t{flex:1;min-width:0;}
+.def-row .dr-t b{display:block;font-size:16.5px;font-weight:800;}
+.def-row .dr-t span{display:block;font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.35;}
+.def-row .dr-go{font-size:26px;color:var(--gold);flex-shrink:0;line-height:1;}
+.def-back{display:none;align-items:center;gap:8px;border:1px solid rgba(255,255,255,0.12);background:transparent;color:var(--gold);font-family:inherit;font-weight:800;font-size:15px;padding:11px 16px;border-radius:12px;cursor:pointer;margin-bottom:12px;}
+@media(max-width:699px){
+  .def-nav{display:none !important;}
+  .def-layout{flex-direction:column;}
+  .def-layout.list-mode .def-main{display:none;}
+  .def-layout:not(.list-mode) .def-list{display:none;}
+  .def-layout:not(.list-mode) .def-back{display:inline-flex;}
+}
+@media(min-width:700px){ .def-list{display:none;} }
 @media(min-width:700px){
   .def-layout{flex-direction:row;align-items:flex-start;gap:16px;}
   .def-nav{flex-direction:column;width:190px;flex-shrink:0;overflow:visible;position:sticky;top:12px;}
@@ -1158,7 +1177,7 @@ function renderInicio(wrap){
 }
 
 function toTop(){ if(document.scrollingElement) document.scrollingElement.scrollTop = 0; }
-function goTo(name){ currentTab = name; if(name==='plantel') plantelView = 'lista'; if(name==='jogos') jogosView = 'lista'; if(name==='comunicacao') comView = 'menu'; if(name==='relatorios') relView = 'menu'; render(); toTop(); }
+function goTo(name){ currentTab = name; if(name==='definicoes') defList = true; if(name==='plantel') plantelView = 'lista'; if(name==='jogos') jogosView = 'lista'; if(name==='comunicacao') comView = 'menu'; if(name==='relatorios') relView = 'menu'; render(); toTop(); }
 function goHome(){ currentTab = 'inicio'; render(); toTop(); }
 
 /* barra com o botão grande "← Menu", visível dentro de cada secção */
@@ -5236,10 +5255,11 @@ async function afterConvShared(c){
    MENU 5 — DEFINIÇÕES
    =================================================================== */
 let defSec = 'conta';
+let defList = true;   // no telemóvel: mostra primeiro a lista de definições
 let goDefSec = ()=>{};
 
 /* ---- Natal: neve + gorro (só visual; preferência guardada neste aparelho) ---- */
-const TH_HAT = '<svg class="th-hat" viewBox="0 0 64 64" aria-hidden="true"><path d="M8 46 C10 22 26 8 50 10 C46 20 52 34 58 46 Z" fill="#d6262c"/><path d="M8 46 C10 22 26 8 50 10" fill="none" stroke="#ff6b6b" stroke-width="2" opacity=".5"/><rect x="5" y="42" width="56" height="12" rx="6" fill="#f7f7f2"/><circle cx="52" cy="11" r="7" fill="#f7f7f2"/></svg>';
+const TH_HAT = '<svg class="th-hat" viewBox="0 6 64 50" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><path d="M8 46 C10 22 26 8 50 10 C46 20 52 34 58 46 Z" fill="#d6262c"/><path d="M8 46 C10 22 26 8 50 10" fill="none" stroke="#ff6b6b" stroke-width="2" opacity=".5"/><rect x="5" y="42" width="56" height="12" rx="6" fill="#f7f7f2"/><circle cx="52" cy="11" r="7" fill="#f7f7f2"/></svg>';
 function natalPref(){ try{ return localStorage.getItem('thNatal'); }catch(e){ return null; } }
 function natalAuto(){ const d = new Date(), m = d.getMonth(), dia = d.getDate(); return m===11 || (m===0 && dia<=6); }
 function natalOn(){
@@ -5304,9 +5324,21 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.23-c';
+const APP_VERSAO = 'v2026.12.23-e';
+
+const DEF_LISTA = [
+  ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
+  ['Época e equipa',[['epoca','📅','Nova época','Começar uma nova época'],['epocaedit','✏️','Editar época','Nome da época e escalão'],['atletas','👥','Atletas','Arquivo e renovação de atletas'],['adversarios','🛡️','Equipas adversárias','Nomes e emblemas dos adversários'],['competicoes','🏆','Competições','Campeonatos, taças e circulares'],['patrocinios','🤝','Patrocínios','Patrocinadores nos cartazes']]],
+  ['Avisos e aparência',[['avisos','🎂','Aniversários e Natal','Avisos de aniversário, neve e gorro'],['impressora','🖨️','Impressora','Imprimir cartazes e listas']]],
+  ['Segurança',[['copias','💾','Cópias','Cópias de segurança dos dados'],['privacidade','🔒','Privacidade','Como os dados são tratados'],['admin','🔐','Administrador','Gestão de clubes e contas']]]
+];
+function defListaHtml(){
+  const ok = new Set(DEF_SECS.filter(x=>x[0]!=='admin'||!isAdminSession).map(x=>x[0]));
+  return DEF_LISTA.map(g=>{ const it = g[1].filter(x=>ok.has(x[0])); if(!it.length) return '';
+    return `<div class="def-grp">${g[0]}</div>` + it.map(x=>`<button type="button" class="def-row" data-go="${x[0]}"><span class="dr-ico">${x[1]}</span><span class="dr-t"><b>${x[2]}</b><span>${x[3]}</span></span><span class="dr-go">›</span></button>`).join(''); }).join('');
+}
 function renderDefinicoes(wrap){
-  wrap.innerHTML = `<div class="def-layout"><div class="def-main">
+  wrap.innerHTML = `<div class="def-layout${defList?' list-mode':''}" id="defLayout"><div class="def-list" id="defList">${defListaHtml()}</div><div class="def-main"><button type="button" class="def-back" id="defBack">← Definições</button>
     <div class="card" data-sec="conta">
       <div style="text-align:right;font-size:11.5px;opacity:.5;">TeamHub ${APP_VERSAO}</div>
       <div class="field-label" style="margin-top:0;">Nome de utilizador</div>
@@ -5342,10 +5374,13 @@ function renderDefinicoes(wrap){
     wrap.querySelectorAll('[data-sec]').forEach(el=> el.style.display = el.dataset.sec===defSec ? '' : 'none');
     wrap.querySelectorAll('#defNav button').forEach(b=> b.classList.toggle('on', b.dataset.s===defSec));
     if(defSec!=='admin' && adminSes) lockAdmin();
+    const lay = document.getElementById('defLayout'); if(lay) lay.classList.toggle('list-mode', defList);
   };
-  wrap.querySelectorAll('#defNav button').forEach(b=> b.onclick = ()=>{ defSec = b.dataset.s; showSec(); window.scrollTo(0,0); });
+  wrap.querySelectorAll('#defNav button').forEach(b=> b.onclick = ()=>{ defSec = b.dataset.s; defList = false; showSec(); window.scrollTo(0,0); });
+  wrap.querySelectorAll('#defList [data-go]').forEach(b=> b.onclick = ()=>{ defSec = b.dataset.go; defList = false; showSec(); window.scrollTo(0,0); });
+  document.getElementById('defBack').onclick = ()=>{ defList = true; showSec(); window.scrollTo(0,0); };
   showSec();
-  goDefSec = sec=>{ defSec = sec; showSec(); window.scrollTo(0,0); };
+  goDefSec = sec=>{ defSec = sec; defList = false; showSec(); window.scrollTo(0,0); };
   document.getElementById('defSave').onclick = saveDefinicoes;
   paintEpocaCard();
   paintTeamCard();
