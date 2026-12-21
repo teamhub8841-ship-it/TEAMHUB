@@ -3643,10 +3643,27 @@ function getCalendario(){
   const key = String(currentUser && currentUser.escalao || '').toLowerCase().replace(/[^a-z0-9]/g,'');
   return (userData.settings && userData.settings.calendario) || (clubeEhUdb() && CALENDARIOS[key] && CALENDARIOS[key][getEpoca()]) || [];
 }
+function calendarioExtraHtml(){
+  const ep = getEpoca();
+  const comps = getCompeticoes().filter(c=>(!c.season || c.season===ep) && Array.isArray(c.jogos) && c.jogos.length);
+  const hoje = todayISO();
+  const key = String(clube().nome||'').trim().split(/\s+/).pop().toLowerCase();
+  return comps.map(c=>{
+    const k = COMP_KINDS[c.kind]||COMP_KINDS.campeonato;
+    const jogos = c.jogos.slice().sort((a,b)=> (a.d||'').localeCompare(b.d||'') || (a.h||'').localeCompare(b.h||''));
+    const prox = jogos.find(x=>x.d>=hoje);
+    return `<div class="card" style="margin-top:12px;"><div class="card-title">${k.ico} ${escapeHtml(c.name)}</div><div class="card-sub">${jogos.length} jogo${jogos.length===1?'':'s'} · importado da circular</div>
+      ${jogos.map(x=>{ const meu = key && (String(x.c).toLowerCase().includes(key)||String(x.f).toLowerCase().includes(key)); const isP = prox && x===prox;
+        return `<div class="ep-row" style="${meu?'background:rgba(255,212,0,0.08);border-radius:8px;padding:8px 6px;':''}${isP?'outline:1px solid var(--gold);':''}">
+          <div class="ep-n"><b>${escapeHtml(formatDatePT(x.d))}${x.h?' · '+escapeHtml(x.h):''}</b>${isP?' <span class="tag count-tag" style="margin-left:4px;">PRÓXIMO</span>':''}<br>
+          <span style="${String(x.c).toLowerCase().includes(key)?'color:var(--gold);':''}">${escapeHtml(x.c)}</span> <span style="color:var(--muted);font-weight:500;">vs</span> <span style="${String(x.f).toLowerCase().includes(key)?'color:var(--gold);':''}">${escapeHtml(x.f)}</span></div></div>`; }).join('')}
+    </div>`;
+  }).join('');
+}
 function calendarioHtml(){
   const isU = n => /beiriz|udb/i.test(String(n||''));
   const cal = getCalendario().slice().sort((a,b)=> (a.d||'').localeCompare(b.d||'') || (a.j||0)-(b.j||0));
-  if(!cal.length) return `<div class="empty-state"><div class="big">📅</div><p>O calendário da competição ainda não foi carregado.</p></div>`;
+  if(!cal.length) return calendarioExtraHtml() || `<div class="empty-state"><div class="big">📅</div><p>O calendário da competição ainda não foi carregado.<br>Em Definições › Competições pode importar a circular da AF Porto.</p></div>`;
   const hoje = todayISO();
   const grupos = {};
   cal.forEach(x=>{ (grupos[x.j] = grupos[x.j] || []).push(x); });
@@ -3663,7 +3680,7 @@ function calendarioHtml(){
           <div class="ep-n"><span style="${isU(x.c)?'color:var(--gold);':''}">${escapeHtml(x.c)}</span> <span style="color:var(--muted);font-weight:500;">vs</span> <span style="${isU(x.f)?'color:var(--gold);':''}">${escapeHtml(x.f)}</span></div></div>`;
       }).join('')}
     </div>`;
-  }).join('');
+  }).join('') + calendarioExtraHtml();
 }
 function renderJogos(subhead, wrap, fab){
   if(jogosView==='calendario'){
@@ -5210,7 +5227,7 @@ async function afterConvShared(c){
 let defSec = 'conta';
 let goDefSec = ()=>{};
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.22-h';
+const APP_VERSAO = 'v2026.12.23-a';
 function renderDefinicoes(wrap){
   wrap.innerHTML = `<div class="def-layout"><div class="def-main">
     <div class="card" data-sec="conta">
@@ -5733,6 +5750,128 @@ function paintPatrocinios(body){
     paintEpocaCard();
   });
 }
+/* ===== Importar circular da AF Porto (campeonato ou taça) ===== */
+let _pdfjsP = null;
+function loadPdfJs(){
+  if(window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if(_pdfjsP) return _pdfjsP;
+  const base = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  _pdfjsP = new Promise((res, rej)=>{
+    const sc = document.createElement('script'); sc.src = base + 'pdf.min.js';
+    sc.onload = async ()=>{
+      try{
+        const r = await fetch(base + 'pdf.worker.min.js'); const t = await r.text();
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([t], {type:'text/javascript'}));
+        res(window.pdfjsLib);
+      }catch(e){ _pdfjsP = null; rej(e); }
+    };
+    sc.onerror = ()=>{ _pdfjsP = null; rej(new Error('pdfjs')); };
+    document.head.appendChild(sc);
+  });
+  return _pdfjsP;
+}
+async function pdfToText(file){
+  const lib = await loadPdfJs();
+  const pdf = await lib.getDocument({data: await file.arrayBuffer()}).promise;
+  const linhas = [];
+  for(let n = 1; n <= pdf.numPages; n++){
+    const tc = await (await pdf.getPage(n)).getTextContent();
+    const its = tc.items.filter(i=>String(i.str).trim()).map(i=>({s:i.str, x:i.transform[4], y:i.transform[5]}));
+    its.sort((p,q)=> (q.y - p.y) || (p.x - q.x));
+    let cur = [], ly = null;
+    its.forEach(i=>{ if(ly !== null && Math.abs(i.y - ly) > 3){ cur.sort((p,q)=>p.x-q.x); linhas.push(cur.map(z=>z.s).join(' ')); cur = []; } cur.push(i); ly = i.y; });
+    if(cur.length){ cur.sort((p,q)=>p.x-q.x); linhas.push(cur.map(z=>z.s).join(' ')); }
+  }
+  return linhas.join('\n');
+}
+/* lê as linhas da circular em que o nosso clube aparece: "dd/mm/aaaa PROVA Casa x Fora hh:mm nº-do-jogo" */
+function parseCircular(texto, clubKey, escTok){
+  const out = [], vistos = new Set();
+  const key = String(clubKey||'').trim().toLowerCase(); if(!key) return out;
+  String(texto||'').split(/\r?\n/).forEach(raw=>{
+    const l = raw.replace(/\s+/g,' ').trim();
+    if(!l || l.toLowerCase().indexOf(key) < 0) return;
+    let d = l.match(/(\d{2})\/(\d{2})\/(\d{4})/), iso = '';
+    if(d) iso = `${d[3]}-${d[2]}-${d[1]}`; else { d = l.match(/(\d{4})-(\d{2})-(\d{2})/); if(d) iso = d[0]; }
+    if(!iso) return;
+    const hm = l.match(/(\d{1,2})[:hH](\d{2})\b/); const h = hm ? String(hm[1]).padStart(2,'0')+':'+hm[2] : '';
+    const nm = l.match(/\b(\d{3}\.\d{2}\.\d{3}\.\d)\b/); const num = nm ? nm[1] : '';
+    let r = l.replace(d[0], ' ').replace(hm ? hm[0] : '', ' ').replace(num, ' ').replace(/\s+/g,' ').trim();
+    const sp = r.match(/^(.*?)\s+(?:x|X|-)\s+(.*)$/); if(!sp) return;
+    let casa = sp[1].trim(), fora = sp[2].trim(), prova = '';
+    // tira o nome da prova do início (ex.: "C.D. FUT 9 / SUB-12", "TAÇA AF PORTO / MASTERS")
+    const pm = casa.match(/^(.*?(?:SUB-?\s?\d+|SENIORES|JUNIORES|JUVENIS|INICIADOS|INFANTIS|BENJAMINS|TRAQUINAS|PETIZES|MASTERS|VETERANOS)(?:\s*\/\s*(?:I{1,3}|IV)?\s*DIVIS[ÃA]O(?:\s+(?:HONRA|ELITE))?)?(?:\s+(?:FUTSAL|FEM))?)\s+(\S.*)$/i);
+    if(pm){ prova = pm[1].trim(); casa = pm[2].trim(); }
+    else { const tm = casa.match(/^(TA[ÇC]A[^/]*\/\s*\S+)\s+(\S.*)$/i); if(tm){ prova = tm[1].trim(); casa = tm[2].trim(); } }
+    if(escTok && prova && !escTok.test(prova)) return;       // outro escalão
+    if(escTok && !prova && !escTok.test(l)) return;
+    if(casa.toLowerCase().indexOf(key) < 0 && fora.toLowerCase().indexOf(key) < 0) return;
+    const sig = num || (iso+'|'+casa+'|'+fora);
+    if(vistos.has(sig)) return; vistos.add(sig);
+    out.push({n:num, d:iso, h, c:casa, f:fora, prova});
+  });
+  return out;
+}
+function escalaoToken(){
+  const m = String(currentUser && currentUser.escalao || '').match(/(\d{1,2})/);
+  return m ? new RegExp('SUB-?\\s?'+m[1]+'\\b','i') : null;
+}
+function openImportCircular(compId){
+  const ep = epocaEditing || getEpoca();
+  const comps = getCompeticoes().filter(c=>!c.season || c.season===ep);
+  if(!comps.length){ showToast('Cria primeiro a competição (ex.: Taça da Liga)', true); return; }
+  const clubDef = (String(clube().nome||'').trim().split(/\s+/).pop()) || 'Beiriz';
+  openSheetRaw(`
+    <h2>📥 Importar circular</h2>
+    <p style="color:var(--muted);font-size:13.5px;margin-top:-8px;line-height:1.5;">Escolhe a competição e o PDF da circular da AF Porto. A app procura só os jogos do teu clube e do teu escalão.</p>
+    <div class="field-label">Competição</div>
+    <select id="icComp">${comps.map(c=>`<option value="${c.id}" ${c.id===compId?'selected':''}>${(COMP_KINDS[c.kind]||COMP_KINDS.campeonato).ico} ${escapeHtml(c.name)}</option>`).join('')}</select>
+    <div class="field-label" style="margin-top:12px;">Nome do clube na circular</div>
+    <input type="text" id="icClube" value="${escapeHtml(clubDef)}">
+    <div class="field-label" style="margin-top:12px;">Circular (PDF)</div>
+    <input type="file" id="icFile" accept="application/pdf,.pdf,text/plain">
+    <div class="field-label" style="margin-top:12px;">… ou cola aqui o texto</div>
+    <textarea id="icTxt" rows="4" placeholder="09/05/2026 C.D. FUT 9 / SUB-12 U.D. Beiriz x Colégio EFANOR 09:00 902.10.094.0"></textarea>
+    <div id="icRes" style="margin-top:12px;"></div>
+    <div class="sheet-actions" style="margin-top:14px;">
+      <button class="btn-cancel" id="icNo">Fechar</button>
+      <button class="btn-save" id="icRead">Ler circular</button>
+    </div>`);
+  document.getElementById('icNo').onclick = closeSheet;
+  document.getElementById('icRead').onclick = async ()=>{
+    const res = document.getElementById('icRes'), btn = document.getElementById('icRead');
+    const file = document.getElementById('icFile').files[0]; let txt = document.getElementById('icTxt').value;
+    btn.disabled = true; res.innerHTML = '<div class="card-sub">A ler…</div>';
+    try{
+      if(file){ txt = /pdf/i.test(file.type) || /\.pdf$/i.test(file.name) ? await pdfToText(file) : await file.text(); }
+      if(!String(txt||'').trim()){ res.innerHTML = '<div class="card-sub" style="color:var(--danger);">Escolhe um PDF ou cola o texto.</div>'; btn.disabled = false; return; }
+    }catch(e){ res.innerHTML = '<div class="card-sub" style="color:var(--danger);">Não consegui ler o PDF (precisa de internet). Abre-o, copia o texto e cola na caixa acima.</div>'; btn.disabled = false; return; }
+    const jogos = parseCircular(txt, document.getElementById('icClube').value, escalaoToken());
+    btn.disabled = false;
+    if(!jogos.length){ res.innerHTML = '<div class="card-sub" style="color:var(--danger);line-height:1.5;">Não encontrei jogos do teu clube neste escalão. Confirma o nome do clube ou se é a circular certa.</div>'; return; }
+    const comp = getCompeticoes().find(c=>c.id===document.getElementById('icComp').value);
+    const ja = (comp.jogos||[]);
+    const estado = g=>{ const x = ja.find(y=> (g.n && y.n===g.n) || (y.d===g.d && y.c===g.c && y.f===g.f)); return !x ? 'novo' : ((x.d!==g.d||x.h!==g.h||x.c!==g.c||x.f!==g.f) ? 'alterado' : 'igual'); };
+    res.innerHTML = `<div class="field-label">Encontrei ${jogos.length} jogo${jogos.length===1?'':'s'}</div>` + jogos.map((g,i)=>{ const st = estado(g);
+      return `<label class="ep-row" style="align-items:center;gap:10px;cursor:pointer;"><input type="checkbox" data-ic="${i}" ${st==='igual'?'':'checked'} style="width:20px;height:20px;flex:0 0 auto;">
+        <div class="ep-n"><b>${escapeHtml(formatDatePT(g.d))}${g.h?' · '+g.h:''}</b><br>${escapeHtml(g.c)} <span style="color:var(--muted)">vs</span> ${escapeHtml(g.f)}
+        <div class="ep-k">${st==='novo'?'🆕 novo':st==='alterado'?'✏️ alterado':'já estava'}${g.prova?' · '+escapeHtml(g.prova):''}</div></div></label>`; }).join('') +
+      `<button class="btn btn-primary" id="icOk" style="margin-top:12px;">Importar os selecionados</button>`;
+    document.getElementById('icOk').onclick = async ()=>{
+      const sel = jogos.filter((g,i)=> document.querySelector(`[data-ic="${i}"]`).checked);
+      if(!sel.length){ showToast('Nenhum jogo selecionado', true); return; }
+      if(!Array.isArray(comp.jogos)) comp.jogos = [];
+      sel.forEach(g=>{
+        const i = comp.jogos.findIndex(y=> (g.n && y.n===g.n) || (y.d===g.d && y.c===g.c && y.f===g.f));
+        const novo = {n:g.n, d:g.d, h:g.h, c:g.c, f:g.f};
+        if(i>=0) comp.jogos[i] = Object.assign({}, comp.jogos[i], novo); else comp.jogos.push(novo);
+      });
+      try{ await saveUserData(); showToast(sel.length+' jogo'+(sel.length===1?'':'s')+' importado'+(sel.length===1?'':'s')); }catch(e){ showToast('Falha ao guardar', true); }
+      closeSheet(); if(typeof paintEpocaCard==='function') paintEpocaCard(); if(currentTab==='jogos') render();
+    };
+  };
+}
+
 /* ---- Definições › Competições da época ---- */
 function paintCompeticoes(body){
   const lista = epocasConhecidas();
@@ -5747,12 +5886,14 @@ function paintCompeticoes(body){
     <div class="field-label" style="margin-top:14px;">Competições da época ${escapeHtml(ep)}</div>
     <div id="epCompList">${comps.length ? comps.map(c=>`<div class="ep-row"><span class="ep-logo">${(COMP_KINDS[c.kind]||COMP_KINDS.campeonato).ico}</span><div class="ep-n">${escapeHtml(c.name)}<div class="ep-k">${(COMP_KINDS[c.kind]||COMP_KINDS.campeonato).nome}</div></div><button class="ep-x" data-delcomp="${c.id}" aria-label="Eliminar">✕</button></div>`).join('') : '<div class="card-sub">Ainda não há competições.</div>'}</div>
     ${pendHtml}
+    <button class="btn btn-secondary" id="epCImport" style="margin-top:14px;">📥 Importar circular (campeonato ou taça)</button>
     <div class="field-label" style="margin-top:18px;">Nova competição</div>
     <input type="text" id="epCName" placeholder="Ex.: Liga Póvoa Sub13 - Fut 9">
     <select id="epCKind" style="margin-top:8px;">${compKindOptions('campeonato')}</select>
     <button class="btn btn-secondary" id="epCAdd" style="margin-top:10px;">+ Adicionar à lista</button>
     ${pendBarHtml('epCSave', pc.length)}`;
   document.getElementById('cpEp').onchange = e=>{ epocaEditing = e.target.value; paintEpocaCard(); };
+  document.getElementById('epCImport').onclick = ()=> openImportCircular();
   document.getElementById('epCAdd').onclick = async ()=>{
     const name = document.getElementById('epCName').value.trim();
     if(!name){ showToast('Escreve o nome da competição', true); return; }
