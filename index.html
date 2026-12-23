@@ -149,6 +149,27 @@ body.natal #thSnow{display:block;}
 .starter-btn{margin-top:4px;border:1px solid rgba(255,255,255,0.12);background:transparent;color:var(--muted);font-family:inherit;font-weight:700;font-size:11.5px;padding:3px 9px;border-radius:99px;cursor:pointer;}
 .starter-btn.on{background:var(--gold);color:#0a1f2b;border-color:var(--gold);}
 .starter-btn:disabled{opacity:.35;cursor:default;}
+.ava{border-radius:50%;object-fit:cover;background:var(--bg-0);border:2px solid rgba(255,212,0,0.55);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--gold);box-sizing:border-box;cursor:pointer;}
+.fc-head{display:flex;align-items:center;gap:14px;margin:4px 0 14px;}
+.fc-ava{position:relative;flex-shrink:0;cursor:pointer;}
+.fc-cam{position:absolute;right:-2px;bottom:-2px;background:var(--gold);color:#0a1f2b;border-radius:50%;width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-size:15px;border:2px solid var(--bg-0,#0a1f2b);}
+.fc-name{font-size:20px;font-weight:800;line-height:1.2;}
+.fc-link{background:none;border:0;color:var(--gold);font-family:inherit;font-weight:700;font-size:13px;padding:6px 0 0;cursor:pointer;}
+.fc-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px;}
+.fc-tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid rgba(255,255,255,0.12);background:var(--bg-1,#0f2a38);color:var(--muted);font-family:inherit;font-weight:700;font-size:12px;padding:9px 2px;border-radius:12px;cursor:pointer;}
+.fc-tabs button span{font-size:18px;}
+.fc-tabs button.on{background:var(--gold);color:#0a1f2b;border-color:var(--gold);}
+.fc-form input,.fc-form select,.fc-form textarea{width:100%;box-sizing:border-box;}
+.fc-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.fc-sec{margin:16px 0 2px;font-weight:800;color:var(--gold);font-size:13px;text-transform:uppercase;letter-spacing:.8px;}
+.fc-tab{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:8px;}
+.fc-tab th{font-size:11.5px;color:var(--muted);text-align:left;padding:6px 6px;white-space:nowrap;}
+.fc-tab td{padding:8px 6px;border-top:1px solid rgba(255,255,255,0.07);}
+.fc-nota{display:flex;gap:8px;align-items:flex-start;padding:10px 0;border-top:1px solid rgba(255,255,255,0.07);}
+.fc-nmeta{font-size:12px;color:var(--muted);}
+.fc-ntxt{font-size:14.5px;margin-top:3px;line-height:1.4;word-break:break-word;}
+.fc-file{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid rgba(255,255,255,0.07);}
+.fc-fn{font-weight:700;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .pf-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;}
 .pf-box{background:var(--bg-0);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:10px 12px;}
 .pf-box b{display:block;font-size:22px;color:var(--gold);line-height:1.1;}
@@ -2639,7 +2660,224 @@ function scoreLine(g){
   const a = g.scoreUs, b = g.scoreThem, opp = g.opponent||'';
   return g.home===false ? `${opp} ${b} - ${a} ${clubeSigla()}` : `${clubeSigla()} ${a} - ${b} ${opp}`;
 }
+/* ---- Ficha do atleta: foto, dados, histórico, notas e documentos ---- */
+let fichaPid = null, fichaTab = 'dados';
+const FICHA_TABS = [['dados','👤','Dados'],['historico','📈','Histórico'],['notas','📝','Notas'],['docs','📎','Documentos']];
+const DOC_TIPOS = [['exame','🩺','Exame médico'],['inscricao','📝','Ficha de inscrição'],['modelo2','📋','Modelo 2 preenchido (devolvido pelos pais)'],['outro','📎','Outros documentos']];
+const NOTA_CATS = ['Evolução','Saúde / lesão','Comportamento','Encarregado de educação','Outro'];
+function iniciais(n){ const p = String(n||'').trim().split(/\s+/).filter(Boolean); return ((p[0]||'')[0]||'?').toUpperCase() + (p.length>1 ? p[p.length-1][0].toUpperCase() : ''); }
+function avatarHtml(p, px, attrs){
+  const s = `width:${px}px;height:${px}px;font-size:${Math.round(px*0.36)}px;`;
+  return p.foto ? `<img class="ava" src="${p.foto}" alt="" style="${s}" ${attrs||''}>` : `<div class="ava" style="${s}" ${attrs||''}>${escapeHtml(iniciais(p.name))}</div>`;
+}
+function openFicha(pid){ fichaPid = pid; fichaTab = 'dados'; plantelView = 'ficha'; render(); window.scrollTo(0,0); }
+async function fichaSave(okMsg){ try{ await saveUserData(); if(okMsg) showToast(okMsg); }catch(e){ showToast('Falha ao guardar', true); } }
+function fotoFromFile(f){
+  return new Promise((resolve, reject)=>{
+    if(!f || !/^image\//.test(f.type)) return reject(new Error('Escolhe uma fotografia'));
+    const url = URL.createObjectURL(f), img = new Image();
+    img.onload = ()=>{
+      const S = 320, side = Math.min(img.width, img.height), sx = (img.width-side)/2, sy = Math.max(0,(img.height-side)/3);
+      const cv = document.createElement('canvas'); cv.width = S; cv.height = S;
+      const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,S,S); x.drawImage(img, sx, sy, side, side, 0, 0, S, S);
+      URL.revokeObjectURL(url); resolve(cv.toDataURL('image/jpeg', 0.8));
+    };
+    img.onerror = ()=>{ URL.revokeObjectURL(url); reject(new Error('Não foi possível abrir a fotografia')); };
+    img.src = url;
+  });
+}
+function anexoToDoc(f, tipo){
+  return new Promise((resolve, reject)=>{
+    const by = (session && session.username) || '', id = 'd'+Date.now()+Math.random().toString(36).slice(2,6);
+    if(f.type === 'application/pdf'){
+      if(f.size > 700*1024) return reject(new Error('PDF demasiado grande (máx. 700 KB). Tira antes uma fotografia ao documento.'));
+      const r = new FileReader();
+      r.onload = ()=> resolve({id, tipo, name:f.name||'documento.pdf', type:'application/pdf', data:r.result, ts:Date.now(), by});
+      r.onerror = ()=> reject(new Error('Não foi possível ler o PDF'));
+      return r.readAsDataURL(f);
+    }
+    if(!/^image\//.test(f.type)) return reject(new Error('Escolhe uma fotografia ou um PDF'));
+    const url = URL.createObjectURL(f), img = new Image();
+    img.onload = ()=>{
+      const max = 1400, k = Math.min(1, max/Math.max(img.width, img.height));
+      const cv = document.createElement('canvas'); cv.width = Math.round(img.width*k); cv.height = Math.round(img.height*k);
+      const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,cv.width,cv.height); x.drawImage(img,0,0,cv.width,cv.height);
+      URL.revokeObjectURL(url);
+      resolve({id, tipo, name:(f.name||'foto').replace(/\.[^.]+$/,'')+'.jpg', type:'image/jpeg', data:cv.toDataURL('image/jpeg',0.68), ts:Date.now(), by});
+    };
+    img.onerror = ()=>{ URL.revokeObjectURL(url); reject(new Error('Não foi possível abrir a imagem')); };
+    img.src = url;
+  });
+}
+function seasonsOfPlayer(){
+  return Array.from(new Set(userData.games.map(g=>seasonOf(g.date)).concat(userData.trainings.map(t=>seasonOf(t.date)), convSorted().filter(c=>c.date).map(c=>seasonOf(c.date)), [getEpoca()]).filter(Boolean))).sort().reverse();
+}
+function renderFicha(subhead, wrap, fab){
+  fab.style.display = 'none';
+  const p = findPlayerBy(x=>x.id===fichaPid);
+  if(!p){ plantelView = 'lista'; render(); return; }
+  subhead.innerHTML = `<div class="ghost-btn" id="fcBack">← Voltar ao plantel</div>`;
+  document.getElementById('fcBack').onclick = ()=>{ plantelView = 'lista'; render(); };
+  const idade = p.birth ? exactAge(p.birth)+' anos' : '';
+  wrap.innerHTML = `
+    <div class="fc-head">
+      <div class="fc-ava" id="fcAva">${avatarHtml(p, 96)}<span class="fc-cam">📷</span></div>
+      <div style="min-width:0;flex:1;">
+        <div class="fc-name">${escapeHtml(p.name)}</div>
+        <div class="card-sub">${p.number!=null && String(p.number).trim()!=='' ? 'Nº '+escapeHtml(p.number) : 'Sem número'}${idade?' · '+idade:''}</div>
+        ${p.foto ? `<button type="button" class="fc-link" id="fcFotoDel">Remover foto</button>` : `<div class="card-sub" style="margin-top:4px;">Toque na foto para adicionar</div>`}
+      </div>
+      <input type="file" id="fcFotoIn" accept="image/*" style="display:none;">
+    </div>
+    <div class="fc-tabs">${FICHA_TABS.map(t=>`<button type="button" class="${fichaTab===t[0]?'on':''}" data-ft="${t[0]}"><span>${t[1]}</span>${t[2]}</button>`).join('')}</div>
+    <div id="fcBody"></div>`;
+  wrap.querySelectorAll('[data-ft]').forEach(b=> b.onclick = ()=>{ fichaTab = b.dataset.ft; renderFicha(subhead, wrap, fab); });
+  document.getElementById('fcAva').onclick = ()=> document.getElementById('fcFotoIn').click();
+  document.getElementById('fcFotoIn').onchange = async e=>{
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if(!f) return;
+    try{ p.foto = await fotoFromFile(f); render(); await fichaSave('Foto guardada'); }catch(err){ showToast(err.message||'Falha na foto', true); }
+  };
+  const fd = document.getElementById('fcFotoDel');
+  if(fd) fd.onclick = async ()=>{
+    if(!await confirmBox('Remover a foto?', `A foto de <b>${escapeHtml(p.name)}</b> deixa de aparecer.`, 'Sim, remover', true)) return;
+    delete p.foto; render(); await fichaSave('Foto removida');
+  };
+  const body = document.getElementById('fcBody');
+  if(fichaTab==='dados') fichaDados(p, body);
+  else if(fichaTab==='historico') fichaHistorico(p, body);
+  else if(fichaTab==='notas') fichaNotas(p, body);
+  else fichaDocs(p, body);
+}
+function fichaDados(p, body){
+  const bday = birthdayEnabled();
+  const sel = (id, val, opts)=>`<select id="${id}"><option value="">—</option>${opts.map(o=>`<option ${val===o?'selected':''}>${o}</option>`).join('')}</select>`;
+  body.innerHTML = `<div class="card fc-form">
+    <div class="field-label">Nome do jogador</div><input type="text" id="fdName" value="${escapeHtml(p.name)}">
+    <div class="fc-two"><div><div class="field-label">Nº da camisola</div><input type="text" id="fdNum" inputmode="numeric" value="${escapeHtml(p.number!=null?p.number:'')}"></div>
+      <div><div class="field-label">Data de nascimento</div><input type="date" id="fdBirth" max="${todayISO()}" value="${escapeHtml(p.birth||'')}"></div></div>
+    <div class="fc-two"><div><div class="field-label">Posição</div>${sel('fdPos', p.posicao, ['Guarda-redes','Defesa','Médio','Avançado'])}</div>
+      <div><div class="field-label">Pé preferido</div>${sel('fdPe', p.pe, ['Direito','Esquerdo','Ambos'])}</div></div>
+    <div class="field-label">Tamanho do equipamento</div><input type="text" id="fdTam" placeholder="Ex.: 12 anos / M" value="${escapeHtml(p.tamanho||'')}">
+    <div class="fc-sec">Encarregado de educação</div>
+    <div class="field-label">Nome</div><input type="text" id="fdEnc" value="${escapeHtml(p.encNome||'')}">
+    <div class="fc-two"><div><div class="field-label">Telemóvel</div><input type="tel" id="fdTel" inputmode="tel" value="${escapeHtml(p.encTel||'')}"></div>
+      <div><div class="field-label">Email</div><input type="email" id="fdMail" value="${escapeHtml(p.encEmail||'')}"></div></div>
+    <div class="field-label">Morada</div><input type="text" id="fdMorada" value="${escapeHtml(p.morada||'')}">
+    <div class="field-label">Saúde (alergias, medicação, cuidados)</div><textarea id="fdSaude" rows="3" placeholder="Só o que a equipa técnica precisa de saber">${escapeHtml(p.saude||'')}</textarea>
+    <div class="sheet-actions" style="margin-top:14px;"><button class="btn-save" id="fdSave" style="flex:1;">Guardar dados</button></div></div>`;
+  const g = id=> document.getElementById(id).value.trim();
+  document.getElementById('fdSave').onclick = async ()=>{
+    const name = g('fdName'); if(!name){ showToast('Falta o nome', true); return; }
+    if(bday && !g('fdBirth')){ showToast('Falta a data de nascimento', true); return; }
+    Object.assign(p, {name, number:g('fdNum'), posicao:g('fdPos'), pe:g('fdPe'), tamanho:g('fdTam'), encNome:g('fdEnc'), encTel:g('fdTel'), encEmail:g('fdMail'), morada:g('fdMorada'), saude:g('fdSaude')});
+    const b = g('fdBirth'); if(b || p.birth) p.birth = b;
+    render(); await fichaSave('Dados guardados');
+  };
+}
+function fichaHistorico(p, body){
+  const seasons = seasonsOfPlayer();
+  const rows = seasons.map(s=>{ const st = playerStats(p.id, s), tt = st.pres+st.falt, pc = tt?Math.round(100*st.pres/tt)+'%':'—';
+    return `<tr><td><b>${escapeHtml(s)}</b></td><td>${st.golos}</td><td>${st.called}</td><td>${st.titular}</td><td>${pc}</td></tr>`; }).join('');
+  const sel = (pfSeason && seasons.includes(pfSeason)) ? pfSeason : (seasons.includes(getEpoca())?getEpoca():seasons[0]);
+  const st = playerStats(p.id, sel), tt = st.pres+st.falt, pct = tt ? Math.round(100*st.pres/tt) : 0;
+  body.innerHTML = `<div class="card"><div class="card-title">Por época</div>
+    <div style="overflow-x:auto;"><table class="fc-tab"><thead><tr><th>Época</th><th>⚽ Golos</th><th>✅ Conv.</th><th>⭐ Titular</th><th>🏃 Presença</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+    <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;"><div class="card-title" style="margin:0;">Detalhe da época</div>
+      <select id="fhSel" style="width:auto;padding:8px 10px;font-size:13.5px;">${seasons.map(x=>`<option ${x===sel?'selected':''}>${x}</option>`).join('')}</select></div>
+      <div class="pf-grid">
+        <div class="pf-box"><b>${st.golos}</b><span>⚽ Golos marcados</span></div><div class="pf-box"><b>${st.titular}</b><span>⭐ Vezes titular</span></div>
+        <div class="pf-box"><b>${st.called}</b><span>✅ Convocado</span></div><div class="pf-box"><b>${st.missed.length}</b><span>❌ Não convocado</span></div>
+        <div class="pf-box"><b>${st.cap}</b><span>🎖️ Capitão</span></div><div class="pf-box"><b>${st.vice}</b><span>🥈 Sub-capitão</span></div>
+        <div class="pf-box"><b>${st.pres}</b><span>🏃 Treinos presente</span></div><div class="pf-box"><b>${st.falt}</b><span>🚫 Treinos faltou${tt?` (${pct}%)`:''}</span></div></div>
+      <div class="card-sub" style="margin-top:10px;">Calculado a partir dos jogos, treinos e convocatórias registados na app.</div></div>`;
+  document.getElementById('fhSel').onchange = e=>{ pfSeason = e.target.value; fichaHistorico(p, body); };
+}
+function fichaNotas(p, body){
+  if(!Array.isArray(p.notas)) p.notas = [];
+  const list = p.notas.slice().sort((a,b)=> String(b.date).localeCompare(String(a.date)) || (b.ts||0)-(a.ts||0));
+  body.innerHTML = `<div class="card fc-form"><div class="card-title">Nova nota</div>
+    <div class="fc-two"><div><div class="field-label">Data</div><input type="date" id="fnData" value="${todayISO()}" max="${todayISO()}"></div>
+      <div><div class="field-label">Tipo</div><select id="fnCat">${NOTA_CATS.map(c=>`<option>${c}</option>`).join('')}</select></div></div>
+    <div class="field-label">Nota</div><textarea id="fnTxt" rows="3" placeholder="Escreve aqui o que queres registar"></textarea>
+    <div class="sheet-actions" style="margin-top:12px;"><button class="btn-save" id="fnAdd" style="flex:1;">Adicionar nota</button></div></div>
+    <div class="card"><div class="card-title">Histórico de notas (${list.length})</div>${list.length ? list.map(n=>`
+      <div class="fc-nota"><div style="flex:1;min-width:0;"><div class="fc-nmeta">${formatDatePT(n.date)} · <b>${escapeHtml(n.cat||'Nota')}</b>${n.by?' · '+escapeHtml(n.by):''}</div>
+        <div class="fc-ntxt">${escapeHtml(n.text).replace(/\n/g,'<br>')}</div></div>
+        <button type="button" class="icon-btn del" data-nd="${n.id}" aria-label="Apagar nota"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button></div>`).join('') : '<div class="card-sub">Ainda não há notas.</div>'}</div>`;
+  document.getElementById('fnAdd').onclick = async ()=>{
+    const text = document.getElementById('fnTxt').value.trim(); if(!text){ showToast('Escreve a nota', true); return; }
+    p.notas.push({id:uid(), date:document.getElementById('fnData').value||todayISO(), cat:document.getElementById('fnCat').value, text, ts:Date.now(), by:(session&&session.username)||''});
+    fichaNotas(p, body); await fichaSave('Nota guardada');
+  };
+  body.querySelectorAll('[data-nd]').forEach(b=> b.onclick = async ()=>{
+    if(!await confirmBox('Apagar nota?', 'A nota deixa de existir no histórico do atleta.', 'Sim, apagar', true)) return;
+    p.notas = p.notas.filter(x=>x.id!==b.dataset.nd); fichaNotas(p, body); await fichaSave('Nota apagada');
+  });
+}
+function fichaDocs(p, body){
+  if(!Array.isArray(p.docs)) p.docs = [];
+  const m2 = (userData.settings && userData.settings.clube && userData.settings.clube.modelo2) || null;
+  const bloco = t=>{
+    const fs = p.docs.filter(d=>d.tipo===t[0]);
+    return `<div class="card"><div style="display:flex;align-items:center;gap:10px;">
+      <div style="font-size:24px;">${t[1]}</div><div style="flex:1;min-width:0;"><div class="card-title" style="margin:0;">${t[2]}</div>
+      <div class="card-sub">${fs.length ? '✅ '+fs.length+' ficheiro'+(fs.length>1?'s':'') : (t[0]==='outro'?'Opcional':'⚠️ Em falta')}</div></div>
+      <button type="button" class="ghost-btn" data-da="${t[0]}">📎 Anexar</button></div>
+      ${t[0]==='exame' ? `<div class="fc-two" style="margin-top:8px;"><div><div class="field-label">Exame válido até</div><input type="date" id="fdExVal" value="${escapeHtml(p.exameValidade||'')}"></div><div></div></div>` : ''}
+      ${fs.map(d=>`<div class="fc-file"><div style="font-size:20px;">${d.type==='application/pdf'?'📄':'🖼️'}</div>
+        <div style="flex:1;min-width:0;"><div class="fc-fn">${escapeHtml(d.name)}</div><div class="card-sub">${new Date(d.ts).toLocaleDateString('pt-PT')}${d.by?' · '+escapeHtml(d.by):''}</div></div>
+        <button type="button" class="pill-btn pill-open" data-dv="${d.id}" aria-label="Ver" style="flex:0 0 auto;min-width:46px;justify-content:center;font-size:17px;">👁️</button>
+        <button type="button" class="icon-btn del" data-dd="${d.id}" aria-label="Apagar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button></div>`).join('')}</div>`;
+  };
+  body.innerHTML = `<div class="card"><div style="display:flex;align-items:center;gap:10px;"><div style="font-size:24px;">📋</div>
+      <div style="flex:1;min-width:0;"><div class="card-title" style="margin:0;">Modelo 2 do clube (para entregar aos pais)</div>
+      <div class="card-sub">${m2 ? '✅ '+escapeHtml(m2.name) : 'Ainda não carregou o modelo. Carregue-o uma vez e serve para todos os atletas.'}</div></div></div>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+        ${m2 ? `<button type="button" class="ghost-btn" id="fm2Ver">👁️ Abrir / imprimir</button>` : ''}
+        <button type="button" class="ghost-btn" id="fm2Up">${m2 ? '🔄 Substituir' : '📎 Carregar modelo'}</button>
+        ${m2 ? `<button type="button" class="ghost-btn" id="fm2Del">🗑️ Remover</button>` : ''}</div>
+      <input type="file" id="fm2In" accept="image/*,application/pdf" style="display:none;"></div>
+    ${DOC_TIPOS.map(bloco).join('')}
+    <input type="file" id="fdIn" accept="image/*,application/pdf" multiple style="display:none;">`;
+  let tipoAtual = 'outro';
+  body.querySelectorAll('[data-da]').forEach(b=> b.onclick = ()=>{ tipoAtual = b.dataset.da; document.getElementById('fdIn').click(); });
+  document.getElementById('fdIn').onchange = async e=>{
+    const fl = Array.from(e.target.files||[]); e.target.value = '';
+    for(const f of fl){
+      if(p.docs.filter(d=>d.tipo===tipoAtual).length >= 4){ showToast('Máximo de 4 ficheiros por tipo', true); break; }
+      try{
+        const d = await anexoToDoc(f, tipoAtual);
+        if(JSON.stringify(userData).length + d.data.length > 9000000){ showToast('A app está quase sem espaço. Apague documentos antigos.', true); break; }
+        p.docs.push(d);
+      }catch(err){ showToast(err.message||'Falha ao anexar', true); }
+    }
+    fichaDocs(p, body); await fichaSave('Documento guardado');
+  };
+  body.querySelectorAll('[data-dv]').forEach(b=> b.onclick = ()=>{ const d = p.docs.find(x=>x.id===b.dataset.dv); openSignedDoc(d, (DOC_TIPOS.find(t=>t[0]===d.tipo)||[])[2]); });
+  body.querySelectorAll('[data-dd]').forEach(b=> b.onclick = async ()=>{
+    if(!await confirmBox('Apagar documento?', 'O ficheiro deixa de estar anexado a este atleta.', 'Sim, apagar', true)) return;
+    p.docs = p.docs.filter(x=>x.id!==b.dataset.dd); fichaDocs(p, body); await fichaSave('Documento apagado');
+  });
+  const ev = document.getElementById('fdExVal'); if(ev) ev.onchange = async ()=>{ p.exameValidade = ev.value; await fichaSave(); };
+  document.getElementById('fm2Up').onclick = ()=> document.getElementById('fm2In').click();
+  document.getElementById('fm2In').onchange = async e=>{
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if(!f) return;
+    try{
+      const d = await anexoToDoc(f, 'modelo2');
+      if(!userData.settings.clube) userData.settings.clube = {};
+      userData.settings.clube.modelo2 = {name:d.name, type:d.type, data:d.data, ts:d.ts};
+      fichaDocs(p, body); await fichaSave('Modelo 2 guardado');
+    }catch(err){ showToast(err.message||'Falha ao anexar', true); }
+  };
+  const v = document.getElementById('fm2Ver'); if(v) v.onclick = ()=> openSignedDoc(m2, 'Modelo 2');
+  const dl = document.getElementById('fm2Del'); if(dl) dl.onclick = async ()=>{
+    if(!await confirmBox('Remover o Modelo 2?', 'O modelo do clube deixa de estar guardado. Os ficheiros dos atletas não mudam.', 'Sim, remover', true)) return;
+    delete userData.settings.clube.modelo2; fichaDocs(p, body); await fichaSave('Modelo 2 removido');
+  };
+}
+
 function renderPlantel(subhead, wrap, fab){
+  if(plantelView==='ficha'){ renderFicha(subhead, wrap, fab); return; }
   if(plantelView==='arquivo'){ renderArquivoPlantel(subhead, wrap, fab); return; }
   subhead.innerHTML = `
     <div class="ghost-btn" id="btnPlantelPdf">
@@ -2674,6 +2912,7 @@ function renderPlantel(subhead, wrap, fab){
         <div class="card-row">
           <div class="roster-row" style="border:none;padding:0;flex:1;">
             <div class="rnum">${p.number!=null && p.number!=='' ? escapeHtml(p.number) : '—'}</div>
+            ${avatarHtml(p, 44, `data-prof="${p.id}"`)}
             <div style="flex:1;min-width:0;" class="rname-link" data-prof="${p.id}"><span class="rname" style="display:block;">${escapeHtml(p.name)}</span>${sub}</div>
           </div>
           ${equipAltOn() ? `<input type="text" class="alt-num" data-alt="${p.id}" inputmode="numeric" maxlength="2" placeholder="Nº" value="${p.altNumber!=null?escapeHtml(p.altNumber):''}" aria-label="Número do equipamento alternativo">` : ''}
@@ -2690,7 +2929,7 @@ function renderPlantel(subhead, wrap, fab){
       el.onclick = ()=> openPlayerSheet(el.dataset.edit);
     });
     wrap.querySelectorAll('[data-prof]').forEach(el=>{
-      el.onclick = ()=> openPlayerProfile(el.dataset.prof);
+      el.onclick = ()=> openFicha(el.dataset.prof);
     });
     wrap.querySelectorAll('.alt-num').forEach(inp=>{
       inp.oninput = ()=>{ inp.value = inp.value.replace(/\D/g,'').slice(0,2); };
@@ -5181,7 +5420,7 @@ function paintSigDocs(){
     c.assinados = list.filter(x=>x.id!==b.dataset.sddel); paintSigDocs(); scheduleConvSave();
   });
 }
-function openSignedDoc(a){
+function openSignedDoc(a, titulo){
   if(!a) return;
   if(a.type === 'application/pdf'){
     const bin = atob(a.data.split(',')[1]), u8 = new Uint8Array(bin.length);
@@ -5195,8 +5434,8 @@ function openSignedDoc(a){
   const old = document.getElementById('sdView'); if(old) old.remove();
   const d = document.createElement('div'); d.id = 'sdView';
   d.style.cssText = 'position:fixed;inset:0;z-index:1000;background:#030a0e;display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px;overflow:auto;';
-  d.innerHTML = `<div style="font-weight:800;font-size:16px;color:var(--white);">Documento assinado</div>
-    <img src="${a.data}" alt="Documento assinado" style="width:min(100%,640px);background:#fff;border-radius:10px;">
+  d.innerHTML = `<div style="font-weight:800;font-size:16px;color:var(--white);">${escapeHtml(titulo||'Documento assinado')}</div>
+    <img src="${a.data}" alt="${escapeHtml(titulo||'Documento')}" style="width:min(100%,640px);background:#fff;border-radius:10px;">
     <div style="display:flex;gap:10px;width:min(100%,640px);">
       <button type="button" class="btn btn-secondary" id="sdClose" style="flex:1;">← Fechar</button>
       <button type="button" class="btn btn-secondary" id="sdDown" style="flex:1;">Descarregar</button>
@@ -5326,7 +5565,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.23-g';
+const APP_VERSAO = 'v2026.12.23-h';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
@@ -5457,6 +5696,7 @@ function printScreen(titulo){
 }
 function paintPrintButton(){
   const wrap = document.getElementById('listWrap'); if(!wrap) return;
+  if(currentTab==='plantel' && plantelView==='ficha') return;
   let titulo = '';
   if(currentTab==='plantel' && plantelView!=='arquivo') titulo = 'Plantel';
   else if(currentTab==='plantel') titulo = 'Atletas arquivados';
@@ -6175,7 +6415,7 @@ function paintAdminCard(){
     const nome = document.getElementById('adClubeNome').value.trim(), curto = document.getElementById('adClubeCurto').value.trim(), sigla = document.getElementById('adClubeSigla').value.trim(), campo = document.getElementById('adClubeCampo').value.trim();
     if(!nome){ showToast('Escreva o nome do clube', true); return; }
     if(!await confirmBox('Guardar o clube?', `O nome <b>${escapeHtml(nome)}</b> e o logo escolhido passam a aparecer em toda a app e nos cartazes.`, 'GUARDAR')) return;
-    userData.settings.clube = {nome, curto: curto||nome, sigla, campo, logo: novoLogo};
+    userData.settings.clube = Object.assign({}, userData.settings.clube||{}, {nome, curto: curto||nome, sigla, campo, logo: novoLogo});
     try{ await saveUserData(); applyClube(); showToast('Clube guardado'); }
     catch(e){ showToast('Falha ao guardar — verifica a ligação', true); }
   };
