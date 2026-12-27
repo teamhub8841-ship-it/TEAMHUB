@@ -26,6 +26,7 @@
 .perfil-tag{display:inline-block;font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;margin-left:6px;background:rgba(92,192,224,.16);color:#5cc0e0;vertical-align:middle;}
 .perfil-tag.tr{background:rgba(255,212,0,.16);color:#ffd400;}
 .perfil-tag.pa{background:rgba(95,208,138,.16);color:#5fd08a;}
+.fc-slot{padding:10px 0;border-top:1px solid rgba(255,255,255,.08);}
 .pm-box{margin:12px 0 4px;padding:12px;border:1px solid rgba(255,255,255,.12);border-radius:12px;}
 .pm-t{width:100%;border-collapse:collapse;font-size:13px;}
 .pm-t th{padding:4px 2px;text-align:center;width:36px;}
@@ -2701,7 +2702,7 @@ function scoreLine(g){
 /* ---- Ficha do atleta: foto, dados, histórico, notas e documentos ---- */
 let fichaPid = null, fichaTab = 'dados';
 const FICHA_TABS = [['dados','👤','Dados'],['historico','📈','Histórico'],['notas','📝','Notas'],['docs','📎','Documentos']];
-const DOC_TIPOS = [['exame','🩺','Exame médico'],['inscricao','📝','Ficha de inscrição'],['modelo2','📋','Modelo 2 preenchido (devolvido pelos pais)'],['outro','📎','Outros documentos'],['formulario','📄','Ficha enviada pelos pais (PDF)']];
+const DOC_TIPOS = [['fotopasse','📷','Foto tipo passe'],['cc_atleta','🪪','CC do atleta'],['cc_enc','🪪','CC do encarregado de educação'],['exame','🩺','Exame médico'],['inscricao','📝','Ficha de inscrição'],['modelo2','📋','Modelo 2 preenchido (devolvido pelos pais)'],['outro','📎','Outros documentos'],['formulario','📄','Ficha enviada pelos pais (PDF)']];
 const NOTA_CATS = ['Evolução','Saúde / lesão','Comportamento','Encarregado de educação','Outro'];
 function iniciais(n){ const p = String(n||'').trim().split(/\s+/).filter(Boolean); return ((p[0]||'')[0]||'?').toUpperCase() + (p.length>1 ? p[p.length-1][0].toUpperCase() : ''); }
 function avatarHtml(p, px, attrs){
@@ -2880,7 +2881,7 @@ function fichaDadosCommit(p, body){
 }
 function fichaDados(p, body){
   _fichaDirty = false;
-  body.innerHTML = `<div class="fc-note">Preencha o que souber. Pode guardar com campos em branco.</div>${fichaDadosHtml(p)}
+  body.innerHTML = `<div class="fc-note">Preencha o que souber. Pode guardar com campos em branco.</div>${fichaUploadsHtml(p)}${fichaDadosHtml(p)}
     ${ehPais() ? `<div class="card" style="margin-top:10px;"><div class="card-title">Guardar a ficha</div><div class="card-sub">Ao tocar em "Guardar dados" a ficha fica gravada no clube e fica também uma cópia em PDF no separador Documentos.</div></div>`
     : `${ehTreinador() ? '' : `<div class="card" style="margin-top:10px;"><div class="card-title">👨‍👩‍👦 Acesso dos pais</div><div id="fcPaisBox"></div></div>`}`}
     <div class="fc-savebar"><button type="button" class="btn-save" id="fdSave">Guardar dados</button></div>`;
@@ -2905,6 +2906,7 @@ function fichaDados(p, body){
     if(ehPais()){ try{ await paisPdfFicha(p); }catch(e){ console.error(e); showToast('Não foi possível criar o PDF; os dados foram guardados', true); } }
     render(); await fichaSave('Dados guardados');
   };
+  fichaUploadsBind(p, body);
   if(ehPais()) return;
   const pb = document.getElementById('fcPaisBox'); if(pb) fichaAcessoPais(p, pb);
 }
@@ -2961,35 +2963,48 @@ function fichaNotas(p, body){
     p.notas = p.notas.filter(x=>x.id!==b.dataset.nd); fichaNotas(p, body); await fichaSave('Nota apagada');
   });
 }
-function fichaDocs(p, body){
+const UPL_TIPOS = [['fotopasse','📷','Foto tipo passe',true],['cc_atleta','🪪','CC do atleta',false],['cc_enc','🪪','CC do encarregado de educação',false],['exame','🩺','Exame médico',false]];
+const DEL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+function docLinhaHtml(p, d, comApagar){
+  const pode = comApagar && !(ehPais() && d.by !== 'pais');
+  return `<div class="fc-file"><div style="font-size:20px;">${d.type==='application/pdf'?'📄':'🖼️'}</div>
+    <div style="flex:1;min-width:0;"><div class="fc-fn">${escapeHtml(d.name)}</div><div class="card-sub">${new Date(d.ts).toLocaleDateString('pt-PT')}${d.by ? ' · ' + (d.by === 'pais' ? 'enviado pelos pais' : escapeHtml(d.by)) : ''}</div></div>
+    <button type="button" class="pill-btn pill-open" data-dv="${d.id}" aria-label="Ver" style="flex:0 0 auto;min-width:46px;justify-content:center;font-size:17px;">👁️</button>
+    ${pode ? `<button type="button" class="icon-btn del" data-dd="${d.id}" aria-label="Apagar">${DEL_SVG}</button>` : ''}</div>`;
+}
+/* Envio de ficheiros: junto dos dados do atleta (Dados). */
+function fichaUploadsHtml(p){
   if(!Array.isArray(p.docs)) p.docs = [];
   const m2 = (userData.settings && userData.settings.clube && userData.settings.clube.modelo2) || null;
-  const bloco = t=>{
-    const fs = p.docs.filter(d=>d.tipo===t[0]);
-    return `<div class="card"><div style="display:flex;align-items:center;gap:10px;">
-      <div style="font-size:24px;">${t[1]}</div><div style="flex:1;min-width:0;"><div class="card-title" style="margin:0;">${t[2]}</div>
-      <div class="card-sub">${fs.length ? '✅ '+fs.length+' ficheiro'+(fs.length>1?'s':'') : (t[0]==='outro'||t[0]==='formulario'?'Opcional':'⚠️ Em falta')}</div></div>
-      ${t[0]==='formulario' ? '' : `<button type="button" class="ghost-btn" data-da="${t[0]}">📎 Anexar</button>`}</div>
-      ${t[0]==='exame' ? `<div class="fc-two" style="margin-top:8px;"><div><div class="field-label">Exame válido até</div><input type="date" id="fdExVal" value="${escapeHtml(p.exameValidade||'')}"></div><div></div></div>` : ''}
-      ${fs.map(d=>`<div class="fc-file"><div style="font-size:20px;">${d.type==='application/pdf'?'📄':'🖼️'}</div>
-        <div style="flex:1;min-width:0;"><div class="fc-fn">${escapeHtml(d.name)}</div><div class="card-sub">${new Date(d.ts).toLocaleDateString('pt-PT')}${d.by?' · '+escapeHtml(d.by):''}</div></div>
-        <button type="button" class="pill-btn pill-open" data-dv="${d.id}" aria-label="Ver" style="flex:0 0 auto;min-width:46px;justify-content:center;font-size:17px;">👁️</button>
-        ${ehPais() && d.by!=='pais' ? '' : `<button type="button" class="icon-btn del" data-dd="${d.id}" aria-label="Apagar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>`}</div>`).join('')}</div>`;
-  };
-  body.innerHTML = `<div class="card"><div style="display:flex;align-items:center;gap:10px;"><div style="font-size:24px;">📋</div>
-      <div style="flex:1;min-width:0;"><div class="card-title" style="margin:0;">Modelo 2 do clube (para entregar aos pais)</div>
-      <div class="card-sub">${m2 ? '✅ '+escapeHtml(m2.name) : 'Ainda não carregou o modelo. Carregue-o uma vez e serve para todos os atletas.'}</div></div></div>
-      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-        ${m2 ? `<button type="button" class="ghost-btn" id="fm2Ver">👁️ Abrir / imprimir</button>` : ''}
-        ${ehPais() ? '' : `<button type="button" class="ghost-btn" id="fm2Up">${m2 ? '🔄 Substituir' : '📎 Carregar modelo'}</button>`}
-        ${m2 && !ehPais() ? `<button type="button" class="ghost-btn" id="fm2Del">🗑️ Remover</button>` : ''}</div>
-      <input type="file" id="fm2In" accept="image/*,application/pdf" style="display:none;"></div>
-    ${DOC_TIPOS.map(bloco).join('')}
-    <input type="file" id="fdIn" accept="image/*,application/pdf" multiple style="display:none;">`;
+  return `<div class="card fc-upl"><div class="card-title">📎 Fotografia e documentos</div>
+    <div class="card-sub" style="margin-bottom:6px;">Envie aqui os ficheiros (foto ou PDF). Ficam guardados no separador Documentos.</div>
+    ${UPL_TIPOS.map(t=>{
+      const fs = p.docs.filter(d=>d.tipo===t[0]);
+      return `<div class="fc-slot"><div style="display:flex;align-items:center;gap:10px;"><div style="font-size:22px;">${t[1]}</div>
+        <div style="flex:1;min-width:0;"><div class="card-title" style="margin:0;font-size:14.5px;">${t[2]}</div><div class="card-sub">${fs.length ? '✅ ' + fs.length + ' ficheiro' + (fs.length>1?'s':'') : '⚠️ Em falta'}</div></div>
+        <button type="button" class="ghost-btn" data-ua="${t[0]}">📎 Enviar</button></div>
+        ${t[0]==='exame' ? `<div class="fc-two" style="margin-top:8px;"><div><div class="field-label">Exame válido até</div><input type="date" id="fdExVal" value="${escapeHtml(p.exameValidade||'')}"></div><div></div></div>` : ''}
+        ${fs.map(d=>docLinhaHtml(p, d, true)).join('')}</div>`; }).join('')}
+    <div class="fc-slot"><div style="display:flex;align-items:center;gap:10px;"><div style="font-size:22px;">📋</div>
+      <div style="flex:1;min-width:0;"><div class="card-title" style="margin:0;font-size:14.5px;">Modelo 2 do clube</div><div class="card-sub">${m2 ? '✅ ' + escapeHtml(m2.name) : (ehPais() ? 'O clube ainda não disponibilizou o modelo.' : 'Carregue o modelo uma vez; serve para todos os atletas.')}</div></div></div>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">${m2 ? '<button type="button" class="ghost-btn" id="fm2Ver">👁️ Abrir / imprimir</button>' : ''}
+      ${ehPais() ? '' : `<button type="button" class="ghost-btn" id="fm2Up">${m2 ? '🔄 Substituir' : '📎 Carregar modelo'}</button>`}
+      ${m2 && !ehPais() ? '<button type="button" class="ghost-btn" id="fm2Del">🗑️ Remover</button>' : ''}</div></div>
+    <input type="file" id="fdIn" multiple style="display:none;"><input type="file" id="fm2In" accept="image/*,application/pdf" style="display:none;"></div>`;
+}
+function fichaUploadsBind(p, body){
+  const m2 = (userData.settings && userData.settings.clube && userData.settings.clube.modelo2) || null;
+  const refresh = async msg=>{ _fichaOpen = Array.from(body.querySelectorAll('details.fc-det')).map(d=>d.open); fichaDados(p, body); await fichaSave(msg); };
+  const guardaAntes = ()=> !(_fichaDirty && !fichaDadosCommit(p, body));
   let tipoAtual = 'outro';
-  body.querySelectorAll('[data-da]').forEach(b=> b.onclick = ()=>{ tipoAtual = b.dataset.da; document.getElementById('fdIn').click(); });
+  body.querySelectorAll('[data-ua]').forEach(b=> b.onclick = ()=>{
+    tipoAtual = b.dataset.ua; const t = UPL_TIPOS.find(x=>x[0]===tipoAtual), inp = document.getElementById('fdIn');
+    inp.accept = t[3] ? 'image/*' : 'image/*,application/pdf'; if(t[3]) inp.setAttribute('capture','user'); else inp.removeAttribute('capture');
+    inp.click();
+  });
   document.getElementById('fdIn').onchange = async e=>{
     const fl = Array.from(e.target.files||[]); e.target.value = '';
+    if(!fl.length || !guardaAntes()) return;
     for(const f of fl){
       if(p.docs.filter(d=>d.tipo===tipoAtual).length >= 4){ showToast('Máximo de 4 ficheiros por tipo', true); break; }
       try{
@@ -2998,29 +3013,40 @@ function fichaDocs(p, body){
         p.docs.push(d);
       }catch(err){ showToast(err.message||'Falha ao anexar', true); }
     }
-    fichaDocs(p, body); await fichaSave('Documento guardado');
+    await refresh('Ficheiro guardado');
   };
   body.querySelectorAll('[data-dv]').forEach(b=> b.onclick = ()=>{ const d = p.docs.find(x=>x.id===b.dataset.dv); openSignedDoc(d, (DOC_TIPOS.find(t=>t[0]===d.tipo)||[])[2]); });
   body.querySelectorAll('[data-dd]').forEach(b=> b.onclick = async ()=>{
-    if(!await confirmBox('Apagar documento?', 'O ficheiro deixa de estar anexado a este atleta.', 'Sim, apagar', true)) return;
-    p.docs = p.docs.filter(x=>x.id!==b.dataset.dd); fichaDocs(p, body); await fichaSave('Documento apagado');
+    if(!guardaAntes()) return;
+    if(!await confirmBox('Apagar ficheiro?', 'O ficheiro deixa de estar guardado neste atleta.', 'Sim, apagar', true)) return;
+    p.docs = p.docs.filter(x=>x.id!==b.dataset.dd); await refresh('Ficheiro apagado');
   });
-  const ev = document.getElementById('fdExVal'); if(ev) ev.onchange = async ()=>{ p.exameValidade = ev.value; await fichaSave(); };
+  const ev = document.getElementById('fdExVal'); if(ev) ev.onchange = ()=>{ p.exameValidade = ev.value; };
   const m2up = document.getElementById('fm2Up'); if(m2up) m2up.onclick = ()=> document.getElementById('fm2In').click();
   document.getElementById('fm2In').onchange = async e=>{
-    const f = e.target.files && e.target.files[0]; e.target.value = ''; if(!f) return;
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if(!f || !guardaAntes()) return;
     try{
       const d = await anexoToDoc(f, 'modelo2');
       if(!userData.settings.clube) userData.settings.clube = {};
       userData.settings.clube.modelo2 = {name:d.name, type:d.type, data:d.data, ts:d.ts};
-      fichaDocs(p, body); await fichaSave('Modelo 2 guardado');
+      await refresh('Modelo 2 guardado');
     }catch(err){ showToast(err.message||'Falha ao anexar', true); }
   };
   const v = document.getElementById('fm2Ver'); if(v) v.onclick = ()=> openSignedDoc(m2, 'Modelo 2');
   const dl = document.getElementById('fm2Del'); if(dl) dl.onclick = async ()=>{
+    if(!guardaAntes()) return;
     if(!await confirmBox('Remover o Modelo 2?', 'O modelo do clube deixa de estar guardado. Os ficheiros dos atletas não mudam.', 'Sim, remover', true)) return;
-    delete userData.settings.clube.modelo2; fichaDocs(p, body); await fichaSave('Modelo 2 removido');
+    delete userData.settings.clube.modelo2; await refresh('Modelo 2 removido');
   };
+}
+/* Documentos: arquivo só de consulta — tudo o que foi enviado (inclui o que os pais enviaram). Não se anexa nada aqui. */
+function fichaDocs(p, body){
+  if(!Array.isArray(p.docs)) p.docs = [];
+  const grupos = DOC_TIPOS.map(t=>[t, p.docs.filter(d=>d.tipo===t[0])]).filter(g=>g[1].length);
+  body.innerHTML = `<div class="fc-note">Arquivo de tudo o que foi enviado para este atleta. Para enviar ficheiros, use o separador Dados.</div>` +
+    (grupos.length ? grupos.map(g=>`<div class="card"><div class="card-title">${g[0][1]} ${g[0][2]}</div>${g[1].sort((a,b)=>b.ts-a.ts).map(d=>docLinhaHtml(p, d, false)).join('')}</div>`).join('')
+      : '<div class="empty-state"><div class="big">📁</div><p>Ainda não há ficheiros guardados.</p></div>');
+  body.querySelectorAll('[data-dv]').forEach(b=> b.onclick = ()=>{ const d = p.docs.find(x=>x.id===b.dataset.dv); openSignedDoc(d, (DOC_TIPOS.find(t=>t[0]===d.tipo)||[])[2]); });
 }
 
 function renderPlantel(subhead, wrap, fab){
@@ -5714,7 +5740,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.28-c';
+const APP_VERSAO = 'v2026.12.28-e';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
@@ -6750,7 +6776,7 @@ function renderPaisMensal(wrap){
     return `<div class="card"><div class="card-title">${escapeHtml(p ? p.name : '')}</div><div class="card-sub">Mensalidade ${MESES_ABR[parseInt(k.slice(5,7),10)-1]||''}/${k.slice(2,4)} · ${Number(m.amount).toFixed(2)} €</div></div>`; }).join('')}</div>` : '');
 }
 function renderPaisConvocados(wrap){
-  const list = convSorted();
+  const list = convSorted().filter(c=> c.sharedAt || c.nomes).slice(0, 1);   // só a última
   wrap.innerHTML = list.length ? `<div class="list">${list.map(c=>`<div class="card"><div class="card-row"><div class="card-body">
       <div class="card-title">${c.escalao ? escapeHtml(c.escalao) : ''} · ${c.date ? formatDatePT(c.date) : 'Sem data'}</div>
       <div class="card-sub">${escapeHtml([c.opponent ? 'vs ' + c.opponent : '', c.place || '', c.meet ? 'Concentração ' + c.meet : '', c.time ? 'Jogo ' + c.time : ''].filter(Boolean).join(' · '))}</div></div></div>
