@@ -2882,11 +2882,7 @@ function fichaDados(p, body){
   _fichaDirty = false;
   body.innerHTML = `<div class="fc-note">Preencha o que souber. Pode guardar com campos em branco.</div>${fichaDadosHtml(p)}
     ${ehPais() ? `<div class="card" style="margin-top:10px;"><div class="card-title">Guardar a ficha</div><div class="card-sub">Ao tocar em "Guardar dados" a ficha fica gravada no clube e fica também uma cópia em PDF no separador Documentos.</div></div>`
-    : `${ehTreinador() ? '' : `<div class="card" style="margin-top:10px;"><div class="card-title">👨‍👩‍👦 Acesso dos pais</div><div id="fcPaisBox"></div></div>`}
-    <div class="card" style="margin-top:10px;"><div class="card-title">Imprimir ficha</div>
-      <div class="card-sub" style="margin-bottom:10px;">Gera uma folha A4 com os dados do atleta (guardar em PDF ou imprimir).</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="ghost-btn" id="fpFull">🖨️ Ficha completa</button><button type="button" class="ghost-btn" id="fpPais">🖨️ Ficha para os pais</button></div>
-      <div class="card-sub" style="margin-top:8px;">A ficha para os pais não inclui o n.º de licença.</div></div>`}
+    : `${ehTreinador() ? '' : `<div class="card" style="margin-top:10px;"><div class="card-title">👨‍👩‍👦 Acesso dos pais</div><div id="fcPaisBox"></div></div>`}`}
     <div class="fc-savebar"><button type="button" class="btn-save" id="fdSave">Guardar dados</button></div>`;
   const q = k=> body.querySelector(`[data-k="${k}"]`);
   const upd = ()=>{
@@ -2910,8 +2906,6 @@ function fichaDados(p, body){
     render(); await fichaSave('Dados guardados');
   };
   if(ehPais()) return;
-  document.getElementById('fpFull').onclick = ()=>{ if(_fichaDirty && !fichaDadosCommit(p, body)) return; fichaImprimir(p, false); };
-  document.getElementById('fpPais').onclick = ()=>{ if(_fichaDirty && !fichaDadosCommit(p, body)) return; fichaImprimir(p, true); };
   const pb = document.getElementById('fcPaisBox'); if(pb) fichaAcessoPais(p, pb);
 }
 function fichaImprimir(p, paraPais){
@@ -5720,7 +5714,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.28-a';
+const APP_VERSAO = 'v2026.12.28-c';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
@@ -6818,6 +6812,7 @@ function renderMinhaConta(wrap){
 }
 
 /* ---- Diretor: criar e gerir o acesso dos pais, na ficha do atleta ---- */
+const REL_PAIS = {enc:'Encarregado de educação', mae:'Mãe', pai:'Pai', outro:'Outro'};
 function slugUser(n){
   const w = String(n||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z\s]/g,' ').trim().split(/\s+/).filter(Boolean);
   return !w.length ? '' : (w.length > 1 ? w[0] + '.' + w[w.length-1] : w[0]);
@@ -6842,9 +6837,15 @@ async function fichaAcessoPais(p, box){
   const ac = r.parents.find(x=> x.atleta === p.id);
   const enviado = p.paisTs ? `<div class="card-sub" style="margin-top:6px;">📥 Dados enviados pelos pais em ${new Date(p.paisTs).toLocaleDateString('pt-PT')}</div>` : '';
   if(ac){
-    box.innerHTML = `<div class="member-row"><div style="flex:1;min-width:0;"><div class="mname">${escapeHtml(ac.username)}<span class="perfil-tag pa">Pais</span></div><div class="memail">${escapeHtml(ac.email)}</div></div></div>
+    const info = p.acessoPais && p.acessoPais.username === ac.username ? p.acessoPais : null;
+    box.innerHTML = `<div class="member-row"><div style="flex:1;min-width:0;"><div class="mname">${escapeHtml(ac.username)}<span class="perfil-tag pa">Pais</span></div><div class="memail">${escapeHtml(ac.email)}</div></div>
+      <button type="button" class="icon-btn" id="apEye" aria-label="Ver a quem foi criado o acesso" title="Ver a quem foi criado o acesso">${EYE_ON}</button></div>
+      <div id="apQuem" class="card-sub" style="display:none;margin-top:8px;line-height:1.6;">${info
+        ? `<b>Criado para:</b> ${escapeHtml(REL_PAIS[info.rel] || info.rel)}${info.nome ? ' — ' + escapeHtml(info.nome) : ''}<br><b>Email:</b> ${escapeHtml(ac.email)}<br><b>Criado em:</b> ${new Date(info.ts).toLocaleDateString('pt-PT')}`
+        : `Não ficou registado a quem foi criado (acesso criado antes desta opção).<br><b>Email:</b> ${escapeHtml(ac.email)}`}</div>
       <div class="card-sub" style="margin-top:6px;">${ac.mudar ? '⏳ Ainda não definiram palavra-passe própria' : '✅ Ativo'}${ac.ultimo ? ' · último acesso ' + formatDatePT(ac.ultimo) : ''}</div>${enviado}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"><button type="button" class="ghost-btn" id="apNova">🔑 Gerar nova palavra-passe</button><button type="button" class="ghost-btn" id="apDel">🗑️ Remover acesso</button></div>`;
+    document.getElementById('apEye').onclick = ()=>{ const q = document.getElementById('apQuem'); q.style.display = q.style.display === 'none' ? 'block' : 'none'; };
     document.getElementById('apNova').onclick = async ()=>{
       if(!await confirmBox('Gerar nova palavra-passe?', `A palavra-passe atual de <b>${escapeHtml(ac.username)}</b> deixa de funcionar. Será enviada uma temporária para ${escapeHtml(ac.email)}.`, 'Gerar')) return;
       const x = await api('resetParent', Object.assign(auth(), {target: currentUser.username, alvo: ac.username, enviarEmail: true}));
@@ -6856,16 +6857,28 @@ async function fichaAcessoPais(p, box){
       if(!await confirmBox('Remover o acesso dos pais?', `<b>${escapeHtml(ac.username)}</b> deixa de poder entrar. Os dados da ficha não são apagados.`, 'Sim, remover', true)) return;
       const x = await api('removeParent', Object.assign(auth(), {target: currentUser.username, alvo: ac.username}));
       if(!x.ok){ showToast(errMsg(x.error), true); return; }
+      delete p.acessoPais; try{ await saveUserData(); }catch(e){}
       showToast('Acesso removido'); fichaAcessoPais(p, box);
     };
     return;
   }
   box.innerHTML = `<div class="card-sub" style="line-height:1.5;">Ainda sem acesso. Os pais só veem a ficha deste atleta, as mensalidades, presenças, jogos, calendário e cartazes dele.</div>${enviado}
     <div class="field-label">Utilizador (primeiro e último nome do atleta)</div><input type="text" id="apUser" autocapitalize="none" value="${escapeHtml(slugUser(p.name))}">
-    <div class="field-label">Palavra-passe inicial (telemóvel do encarregado de educação)</div><input type="text" id="apPass" inputmode="numeric" value="${escapeHtml(telDe(p))}" placeholder="9 dígitos">
-    <div class="field-label">Email dos pais (para recuperar a palavra-passe)</div><input type="email" id="apMail" value="${escapeHtml(mailDe(p))}">
+    <div class="field-label">Acesso criado para</div><select id="apRel"><option value="enc">Encarregado de educação</option><option value="mae">Mãe</option><option value="pai">Pai</option><option value="outro">Outro</option></select>
+    <div id="apNomeBox" style="display:none;"><div class="field-label">Nome</div><input type="text" id="apNome"></div>
+    <div class="field-label">Palavra-passe inicial (telemóvel da pessoa escolhida)</div><input type="text" id="apPass" inputmode="numeric" value="${escapeHtml(telDe(p))}" placeholder="9 dígitos">
+    <div class="field-label">Email (para recuperar a palavra-passe)</div><input type="email" id="apMail" value="${escapeHtml(mailDe(p))}">
     <div class="card-sub" style="margin-top:6px;">No primeiro acesso a app obriga os pais a escolherem uma palavra-passe nova.</div>
     <div class="err-msg" id="apErr"></div><button type="button" class="btn btn-secondary" id="apCria" style="margin-top:8px;">Criar acesso dos pais</button>`;
+  const relSel = document.getElementById('apRel');
+  const preencher = ()=>{
+    const k = {enc:['encTel','encEmail'], mae:['maeTel','maeEmail'], pai:['paiTel','paiEmail'], outro:[]}[relSel.value];
+    document.getElementById('apNomeBox').style.display = relSel.value === 'outro' ? 'block' : 'none';
+    if(!k.length) return;
+    const d = String(p[k[0]]||'').replace(/\D/g,''); document.getElementById('apPass').value = d.length >= 9 ? d.slice(-9) : '';
+    document.getElementById('apMail').value = /^\S+@\S+\.\S+$/.test(p[k[1]]||'') ? p[k[1]] : '';
+  };
+  relSel.onchange = preencher; preencher();
   document.getElementById('apCria').onclick = async ()=>{
     const err = document.getElementById('apErr'); err.textContent = '';
     const base = document.getElementById('apUser').value.trim(), pass = document.getElementById('apPass').value.trim(), mail = document.getElementById('apMail').value.trim();
@@ -6879,6 +6892,8 @@ async function fichaAcessoPais(p, box){
     }
     btn.disabled = false; btn.textContent = 'Criar acesso dos pais';
     if(!x.ok){ err.textContent = errMsg(x.error); return; }
+    const rel = relSel.value, nomeRel = rel === 'outro' ? document.getElementById('apNome').value.trim() : (p[{enc:'encNome', mae:'maeNome', pai:'paiNome'}[rel]] || '');
+    p.acessoPais = {username:u, rel, nome:nomeRel, ts:Date.now()}; try{ await saveUserData(); }catch(e){}
     showToast(x.emailSent ? 'Acesso criado — email enviado' : 'Acesso criado');
     fichaAcessoPais(p, box);
     abrirMensagemPais('📲 Enviar acesso aos pais', `Olá! Já pode consultar e completar a ficha de ${p.name} na app TeamHub (dados, foto e documentos), ver as presenças, jogos, cartazes e mensalidades.\n\n${APP_URL}\nUtilizador: ${x.member.username}\nPalavra-passe inicial: o telemóvel do encarregado de educação (9 dígitos)\n\nNo primeiro acesso a app pede para escolher uma palavra-passe nova.`);
