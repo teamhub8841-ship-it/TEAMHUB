@@ -67,7 +67,7 @@ body{
 .auth-card h2{margin:0 0 18px 0;font-size:18px;}
 .field-label{font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);font-weight:700;margin:12px 0 7px 2px;text-align:left;}
 .field-label:first-of-type{margin-top:0;}
-input[type=text], input[type=password], input[type=email], input[type=date], input[type=number], select{
+input[type=text], input[type=password], input[type=email], input[type=date], input[type=number], input[type=tel], .fc-grid textarea, .fc-form textarea, select{
   width:100%;background:var(--bg-0);border:1.5px solid rgba(255,255,255,0.1);border-radius:13px;
   padding:13px 14px;color:var(--white);font-family:inherit;font-size:15.5px;-webkit-appearance:none;
 }
@@ -162,6 +162,22 @@ body.natal #thSnow{display:block;}
 .fc-form input,.fc-form select,.fc-form textarea{width:100%;box-sizing:border-box;}
 .fc-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 .fc-sec{margin:16px 0 2px;font-weight:800;color:var(--gold);font-size:13px;text-transform:uppercase;letter-spacing:.8px;}
+.fc-note{font-size:12.5px;color:var(--muted);margin:0 2px 10px;}
+.fc-det{border:1px solid rgba(255,255,255,0.1);border-radius:16px;background:var(--bg-1,#0f2a38);margin-bottom:10px;overflow:hidden;}
+.fc-det summary{list-style:none;cursor:pointer;padding:14px 14px;font-weight:800;font-size:15px;display:flex;align-items:center;gap:10px;}
+.fc-det summary::-webkit-details-marker{display:none;}
+.fc-det summary::after{content:'›';margin-left:auto;color:var(--gold);font-size:24px;transition:transform .15s;}
+.fc-det[open] summary::after{transform:rotate(90deg);}
+.fc-det summary span{font-size:22px;}
+.fc-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;padding:0 14px 14px;}
+.fc-grid>div{min-width:0;}
+.fc-grid .fc-full{grid-column:1 / -1;}
+.fc-grid input,.fc-grid select,.fc-grid textarea{width:100%;box-sizing:border-box;}
+.fc-calc{background:var(--bg-0);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:13px 14px;font-weight:800;color:var(--gold);min-height:46px;box-sizing:border-box;}
+.fc-aviso{font-size:12.5px;color:var(--muted);background:rgba(255,212,0,0.08);border:1px solid rgba(255,212,0,0.25);border-radius:10px;padding:9px 11px;margin-bottom:6px;line-height:1.4;}
+.fc-copy{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:4px 0 6px;}
+.fc-savebar{position:sticky;bottom:12px;z-index:5;padding:10px 0 0;}
+.fc-savebar .btn-save{width:100%;box-shadow:0 6px 18px rgba(0,0,0,0.45);}
 .fc-tab{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:8px;}
 .fc-tab th{font-size:11.5px;color:var(--muted);text-align:left;padding:6px 6px;white-space:nowrap;}
 .fc-tab td{padding:8px 6px;border-top:1px solid rgba(255,255,255,0.07);}
@@ -2670,7 +2686,7 @@ function avatarHtml(p, px, attrs){
   const s = `width:${px}px;height:${px}px;font-size:${Math.round(px*0.36)}px;`;
   return p.foto ? `<img class="ava" src="${p.foto}" alt="" style="${s}" ${attrs||''}>` : `<div class="ava" style="${s}" ${attrs||''}>${escapeHtml(iniciais(p.name))}</div>`;
 }
-function openFicha(pid){ fichaPid = pid; fichaTab = 'dados'; plantelView = 'ficha'; render(); window.scrollTo(0,0); }
+function openFicha(pid){ _fichaOpen = null; fichaPid = pid; fichaTab = 'dados'; plantelView = 'ficha'; render(); window.scrollTo(0,0); }
 async function fichaSave(okMsg){ try{ await saveUserData(); if(okMsg) showToast(okMsg); }catch(e){ showToast('Falha ao guardar', true); } }
 function fotoFromFile(f){
   return new Promise((resolve, reject)=>{
@@ -2717,7 +2733,9 @@ function renderFicha(subhead, wrap, fab){
   const p = findPlayerBy(x=>x.id===fichaPid);
   if(!p){ plantelView = 'lista'; render(); return; }
   subhead.innerHTML = `<div class="ghost-btn" id="fcBack">← Voltar ao plantel</div>`;
-  document.getElementById('fcBack').onclick = ()=>{ plantelView = 'lista'; render(); };
+  document.getElementById('fcBack').onclick = async ()=>{
+    if(fichaTab==='dados' && _fichaDirty){ const bd = document.getElementById('fcBody'); if(!fichaDadosCommit(p, bd)) return; await fichaSave('Dados guardados'); }
+    plantelView = 'lista'; render(); };
   const idade = p.birth ? exactAge(p.birth)+' anos' : '';
   wrap.innerHTML = `
     <div class="fc-head">
@@ -2731,7 +2749,9 @@ function renderFicha(subhead, wrap, fab){
     </div>
     <div class="fc-tabs">${FICHA_TABS.map(t=>`<button type="button" class="${fichaTab===t[0]?'on':''}" data-ft="${t[0]}"><span>${t[1]}</span>${t[2]}</button>`).join('')}</div>
     <div id="fcBody"></div>`;
-  wrap.querySelectorAll('[data-ft]').forEach(b=> b.onclick = ()=>{ fichaTab = b.dataset.ft; renderFicha(subhead, wrap, fab); });
+  wrap.querySelectorAll('[data-ft]').forEach(b=> b.onclick = async ()=>{
+    if(fichaTab==='dados' && _fichaDirty){ const bd = document.getElementById('fcBody'); if(!fichaDadosCommit(p, bd)) return; await fichaSave('Dados guardados'); }
+    fichaTab = b.dataset.ft; renderFicha(subhead, wrap, fab); });
   document.getElementById('fcAva').onclick = ()=> document.getElementById('fcFotoIn').click();
   document.getElementById('fcFotoIn').onchange = async e=>{
     const f = e.target.files && e.target.files[0]; e.target.value = ''; if(!f) return;
@@ -2748,32 +2768,138 @@ function renderFicha(subhead, wrap, fab){
   else if(fichaTab==='notas') fichaNotas(p, body);
   else fichaDocs(p, body);
 }
+/* ---- Ficha › Dados (secções) ---- */
+const FICHA_INTERNOS = ['licenca'];   // campos que nunca vão nas fichas/links para os pais
+const HABILIT = ['Pré-escolar','1.º ciclo (1.º–4.º ano)','2.º ciclo (5.º–6.º ano)','3.º ciclo (7.º–9.º ano)','Secundário (10.º–12.º ano)','Ensino superior'];
+let _fichaDirty = false, _fichaOpen = null;
+function nifOk(n){ if(!/^\d{9}$/.test(n)) return false; const d = n.split('').map(Number); let s = 0; for(let i=0;i<8;i++) s += d[i]*(9-i); let c = 11-(s%11); if(c>=10) c = 0; return c===d[8]; }
+function imcDe(alt, peso){
+  const h = parseFloat(String(alt).replace(',','.'))/100, w = parseFloat(String(peso).replace(',','.'));
+  if(!(h>0.5 && h<2.5 && w>10 && w<250)) return '';
+  return (w/(h*h)).toFixed(1).replace('.',',');
+}
+function fichaCampos(p){
+  const v = k=> (p[k]==null?'':p[k]);
+  const T = 'text', D = 'date';
+  return [
+    ['Atleta · dados pessoais','👤',[
+      ['nomeCompleto','Nome completo',T,{full:1}],['name','Nome e apelido (o que aparece na app)',T,{full:1}],
+      ['birth','Data de nascimento',D],['@idade','Idade'],
+      ['sexo','Sexo','sel',{opts:['Masculino','Feminino']}],['paisNasc','País de nascimento',T,{def:'Portugal'}],
+      ['naturalidade','Naturalidade (freguesia / concelho)',T,{full:1}],
+      ['cc','Cartão de cidadão (n.º)',T],['ccVal','CC válido até',D],
+      ['nif','NIF',T,{attrs:'inputmode="numeric" maxlength="9"'}],['@x',''],
+      ['passaporte','N.º de passaporte',T],['passVal','Passaporte válido até',D],
+      ['titRes','N.º do título de residência',T],['titResVal','Título válido até',D],
+      ['habilit','Habilitações literárias','sel',{opts:HABILIT,full:1}]]],
+    ['Informações do atleta','⚽',[
+      ['altura','Altura (cm)',T,{attrs:'inputmode="decimal" maxlength="5"'}],['peso','Peso (kg)',T,{attrs:'inputmode="decimal" maxlength="5"'}],
+      ['@imc','IMC (calculado)'],['posicao','Posição que ocupa','sel',{opts:['Guarda-redes','Defesa','Médio','Avançado']}],
+      ['pe','Jogo de pé / mão forte','sel',{opts:['Direito','Esquerdo','Ambos']}],['licenca','N.º de licença (uso interno)',T],
+      ['tamanho','Tamanho do equipamento',T],['@y',''],
+      ['saude','Saúde (alergias, medicação, cuidados)','area',{full:1}]]],
+    ['Morada e contactos','🏠',[
+      ['morada','Morada',T,{full:1}],['codPostal','Código postal',T,{attrs:'inputmode="numeric" maxlength="8" placeholder="0000-000"'}],['localidade','Localidade',T],
+      ['paisRes','País de residência',T,{def:'Portugal',full:1}],
+      ['telemovel','Telemóvel','tel'],['telefone','Telefone','tel'],['email','Email','email',{full:1}]]],
+    ['Filiação','👨‍👩‍👦',[
+      ['paiNome','Nome do pai',T,{full:1}],['paiTel','Telemóvel do pai','tel'],['paiEmail','Email do pai','email'],
+      ['maeNome','Nome da mãe',T,{full:1}],['maeTel','Telemóvel da mãe','tel'],['maeEmail','Email da mãe','email']]],
+    ['Encarregado de educação (só para menores)','🧑‍🏫',[
+      ['encNome','Nome',T,{full:1}],['encTel','Telefone','tel'],['encEmail','Email','email'],
+      ['encMorada','Morada',T,{full:1}],['encRel','Relação com o atleta',T,{full:1,attrs:'placeholder="Ex.: Pai, Mãe, Avó, Tio"'}]]],
+    ['Representante legal (pai, mãe ou tutor)','📋',[
+      ['@aviso','Estes dados destinam-se ao preenchimento automático do Modelo 2 FPF – Declaração do Representante Legal.'],
+      ['@copiar',''],
+      ['repQual','Na qualidade de','sel',{opts:['Pai','Mãe','Tutor'],full:1}],
+      ['repNome','Nome',T,{full:1}],['repEmail','Email','email'],['repTel','Telefone','tel'],
+      ['repDoc','N.º do documento de identificação',T],['repDocVal','Válido até',D],
+      ['repTitular','Titular de','sel',{opts:['Cartão de cidadão','Passaporte','Título de residência','Outro'],full:1}]]]
+  ];
+}
+function fichaDadosHtml(p){
+  const v = k=> escapeHtml(p[k]==null?'':p[k]);
+  const menor = !p.birth || exactAge(p.birth) < 18;
+  return fichaCampos(p).map((sec,i)=>{
+    const enc = sec[0].startsWith('Encarregado');
+    const campos = sec[2].map(c=>{
+      const [k,label,tipo,o] = [c[0],c[1],c[2],c[3]||{}];
+      const cls = o.full ? 'fc-full' : '';
+      if(k==='@aviso') return `<div class="fc-full fc-aviso">${label}</div>`;
+      if(k==='@copiar') return `<div class="fc-full fc-copy"><span>Preencher com os dados do:</span><button type="button" class="ghost-btn" data-cp="pai">Pai</button><button type="button" class="ghost-btn" data-cp="mae">Mãe</button><button type="button" class="ghost-btn" data-cp="enc">Encarregado</button></div>`;
+      if(k==='@idade') return `<div class="${cls}"><div class="field-label">${label}</div><div class="fc-calc" id="fcIdade">${p.birth?exactAge(p.birth)+' anos':'—'}</div></div>`;
+      if(k==='@imc') return `<div class="${cls}"><div class="field-label">${label}</div><div class="fc-calc" id="fcImc">${imcDe(p.altura,p.peso)||'—'}</div></div>`;
+      if(k[0]==='@') return '<div></div>';
+      let ctl;
+      if(tipo==='sel') ctl = `<select data-k="${k}"><option value="">—</option>${o.opts.map(x=>`<option ${p[k]===x?'selected':''}>${x}</option>`).join('')}</select>`;
+      else if(tipo==='area') ctl = `<textarea data-k="${k}" rows="3">${v(k)}</textarea>`;
+      else ctl = `<input data-k="${k}" id="fd_${k}" type="${tipo}" ${o.attrs||''} ${tipo==='date'?`max="${k==='birth'?todayISO():'2100-12-31'}"`:''} value="${p[k]==null||p[k]===''?escapeHtml(o.def||''):v(k)}">`;
+      return `<div class="${cls}"><div class="field-label">${label}</div>${ctl}</div>`;
+    }).join('');
+    const nota = enc && !menor ? `<div class="fc-aviso fc-full">Atleta maior de idade: esta secção normalmente não é necessária.</div>` : '';
+    return `<details class="fc-det" ${(_fichaOpen ? _fichaOpen[i] : i===0)?'open':''}><summary><span>${sec[1]}</span>${sec[0]}</summary><div class="fc-grid">${nota}${campos}</div></details>`;
+  }).join('');
+}
+function fichaDadosCommit(p, body){
+  const val = k=>{ const e = body.querySelector(`[data-k="${k}"]`); return e ? e.value.trim() : (p[k]==null?'':p[k]); };
+  if(!val('name')){ showToast('Falta o nome do jogador', true); return false; }
+  if(birthdayEnabled() && !val('birth')){ showToast('Falta a data de nascimento', true); return false; }
+  const nif = val('nif'); if(nif && !nifOk(nif)){ showToast('NIF inválido: confirma os 9 números', true); return false; }
+  for(const k of ['email','paiEmail','maeEmail','encEmail','repEmail']){ const e = val(k); if(e && !/^\S+@\S+\.\S+$/.test(e)){ showToast('Email inválido: '+e, true); return false; } }
+  const cp = val('codPostal'); if(cp && !/^\d{4}-\d{3}$/.test(cp)){ showToast('Código postal no formato 0000-000', true); return false; }
+  body.querySelectorAll('[data-k]').forEach(e=>{
+    let x = e.value.trim();
+    if(e.dataset.k==='peso' || e.dataset.k==='altura') x = x.replace(',','.');
+    if(x==='' && p[e.dataset.k]==null) return;
+    p[e.dataset.k] = x;
+  });
+  _fichaDirty = false;
+  return true;
+}
 function fichaDados(p, body){
-  const bday = birthdayEnabled();
-  const sel = (id, val, opts)=>`<select id="${id}"><option value="">—</option>${opts.map(o=>`<option ${val===o?'selected':''}>${o}</option>`).join('')}</select>`;
-  body.innerHTML = `<div class="card fc-form">
-    <div class="field-label">Nome do jogador</div><input type="text" id="fdName" value="${escapeHtml(p.name)}">
-    <div class="fc-two"><div><div class="field-label">Nº da camisola</div><input type="text" id="fdNum" inputmode="numeric" value="${escapeHtml(p.number!=null?p.number:'')}"></div>
-      <div><div class="field-label">Data de nascimento</div><input type="date" id="fdBirth" max="${todayISO()}" value="${escapeHtml(p.birth||'')}"></div></div>
-    <div class="fc-two"><div><div class="field-label">Posição</div>${sel('fdPos', p.posicao, ['Guarda-redes','Defesa','Médio','Avançado'])}</div>
-      <div><div class="field-label">Pé preferido</div>${sel('fdPe', p.pe, ['Direito','Esquerdo','Ambos'])}</div></div>
-    <div class="field-label">Tamanho do equipamento</div><input type="text" id="fdTam" placeholder="Ex.: 12 anos / M" value="${escapeHtml(p.tamanho||'')}">
-    <div class="fc-sec">Encarregado de educação</div>
-    <div class="field-label">Nome</div><input type="text" id="fdEnc" value="${escapeHtml(p.encNome||'')}">
-    <div class="fc-two"><div><div class="field-label">Telemóvel</div><input type="tel" id="fdTel" inputmode="tel" value="${escapeHtml(p.encTel||'')}"></div>
-      <div><div class="field-label">Email</div><input type="email" id="fdMail" value="${escapeHtml(p.encEmail||'')}"></div></div>
-    <div class="field-label">Morada</div><input type="text" id="fdMorada" value="${escapeHtml(p.morada||'')}">
-    <div class="field-label">Saúde (alergias, medicação, cuidados)</div><textarea id="fdSaude" rows="3" placeholder="Só o que a equipa técnica precisa de saber">${escapeHtml(p.saude||'')}</textarea>
-    <div class="sheet-actions" style="margin-top:14px;"><button class="btn-save" id="fdSave" style="flex:1;">Guardar dados</button></div></div>`;
-  const g = id=> document.getElementById(id).value.trim();
+  _fichaDirty = false;
+  body.innerHTML = `<div class="fc-note">Preencha o que souber. Pode guardar com campos em branco.</div>${fichaDadosHtml(p)}
+    <div class="card" style="margin-top:10px;"><div class="card-title">Imprimir ficha</div>
+      <div class="card-sub" style="margin-bottom:10px;">Gera uma folha A4 com os dados do atleta (guardar em PDF ou imprimir).</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="ghost-btn" id="fpFull">🖨️ Ficha completa</button><button type="button" class="ghost-btn" id="fpPais">🖨️ Ficha para os pais</button></div>
+      <div class="card-sub" style="margin-top:8px;">A ficha para os pais não inclui o n.º de licença.</div></div>
+    <div class="fc-savebar"><button type="button" class="btn-save" id="fdSave">Guardar dados</button></div>`;
+  const q = k=> body.querySelector(`[data-k="${k}"]`);
+  const upd = ()=>{
+    const b = q('birth'), ie = document.getElementById('fcIdade'); if(ie) ie.textContent = b && b.value ? exactAge(b.value)+' anos' : '—';
+    const im = document.getElementById('fcImc'); if(im) im.textContent = imcDe(q('altura').value, q('peso').value) || '—';
+  };
+  body.addEventListener('input', e=>{ _fichaDirty = true; upd();
+    if(e.target.dataset.k==='codPostal'){ const d = e.target.value.replace(/\D/g,'').slice(0,7); e.target.value = d.length>4 ? d.slice(0,4)+'-'+d.slice(4) : d; }
+    if(e.target.dataset.k==='nif') e.target.value = e.target.value.replace(/\D/g,'').slice(0,9); });
+  body.addEventListener('change', ()=>{ _fichaDirty = true; upd(); });
+  body.querySelectorAll('[data-cp]').forEach(b=> b.onclick = ()=>{
+    const m = {pai:['paiNome','paiTel','paiEmail','Pai'], mae:['maeNome','maeTel','maeEmail','Mãe'], enc:['encNome','encTel','encEmail','']}[b.dataset.cp];
+    q('repNome').value = q(m[0]).value; q('repTel').value = q(m[1]).value; q('repEmail').value = q(m[2]).value;
+    if(m[3]) q('repQual').value = m[3];
+    _fichaDirty = true; showToast('Dados copiados. Falta guardar.');
+  });
   document.getElementById('fdSave').onclick = async ()=>{
-    const name = g('fdName'); if(!name){ showToast('Falta o nome', true); return; }
-    if(bday && !g('fdBirth')){ showToast('Falta a data de nascimento', true); return; }
-    Object.assign(p, {name, number:g('fdNum'), posicao:g('fdPos'), pe:g('fdPe'), tamanho:g('fdTam'), encNome:g('fdEnc'), encTel:g('fdTel'), encEmail:g('fdMail'), morada:g('fdMorada'), saude:g('fdSaude')});
-    const b = g('fdBirth'); if(b || p.birth) p.birth = b;
+    if(!fichaDadosCommit(p, body)) return;
+    _fichaOpen = Array.from(body.querySelectorAll('details.fc-det')).map(d=>d.open);
     render(); await fichaSave('Dados guardados');
   };
+  document.getElementById('fpFull').onclick = ()=>{ if(_fichaDirty && !fichaDadosCommit(p, body)) return; fichaImprimir(p, false); };
+  document.getElementById('fpPais').onclick = ()=>{ if(_fichaDirty && !fichaDadosCommit(p, body)) return; fichaImprimir(p, true); };
 }
+function fichaImprimir(p, paraPais){
+  const secs = fichaCampos(p).map(sec=>{
+    const rows = sec[2].filter(c=> c[0][0]!=='@' && !(paraPais && FICHA_INTERNOS.includes(c[0])))
+      .map(c=>[c[1], p[c[0]]]).filter(r=> r[1]!=null && String(r[1]).trim()!=='');
+    if(p.birth && sec[0].startsWith('Atleta')) rows.splice(3,0,['Idade', exactAge(p.birth)+' anos']);
+    if(sec[0].startsWith('Informações')){ const i = imcDe(p.altura,p.peso); if(i) rows.push(['IMC', i+' kg/m²']); }
+    const fmt = (l,x)=> /válido até|Válido até|nascimento/i.test(l) && /^\d{4}-\d{2}-\d{2}$/.test(x) ? formatDatePT(x) : x;
+    return `<h3 style="margin:14px 0 4px;font-size:14px;border-bottom:2px solid #111;">${sec[0]}</h3>` +
+      (rows.length ? `<table>${rows.map(r=>`<tr><td style="width:42%;color:#444;">${escapeHtml(r[0])}</td><td><b>${escapeHtml(fmt(r[0], r[1]))}</b></td></tr>`).join('')}</table>` : `<div style="color:#777;font-size:12px;padding:4px 0;">Sem dados.</div>`);
+  }).join('');
+  printHtmlDoc('Ficha do atleta — '+p.name, paraPais ? 'Versão para os pais' : 'Ficha completa', secs);
+}
+
 function fichaHistorico(p, body){
   const seasons = seasonsOfPlayer();
   const rows = seasons.map(s=>{ const st = playerStats(p.id, s), tt = st.pres+st.falt, pc = tt?Math.round(100*st.pres/tt)+'%':'—';
@@ -5565,7 +5691,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.23-h';
+const APP_VERSAO = 'v2026.12.27-b';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
