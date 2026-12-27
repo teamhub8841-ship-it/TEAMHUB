@@ -25,6 +25,20 @@
 .ro-banner{background:rgba(255,212,0,.12);border:1px solid rgba(255,212,0,.35);color:#ffe27a;border-radius:12px;padding:9px 12px;font-size:13px;margin-bottom:12px;line-height:1.4;}
 .perfil-tag{display:inline-block;font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;margin-left:6px;background:rgba(92,192,224,.16);color:#5cc0e0;vertical-align:middle;}
 .perfil-tag.tr{background:rgba(255,212,0,.16);color:#ffd400;}
+.perfil-tag.pa{background:rgba(95,208,138,.16);color:#5fd08a;}
+.pm-box{margin:12px 0 4px;padding:12px;border:1px solid rgba(255,255,255,.12);border-radius:12px;}
+.pm-t{width:100%;border-collapse:collapse;font-size:13px;}
+.pm-t th{padding:4px 2px;text-align:center;width:36px;}
+.pm-t td{padding:7px 2px;border-top:1px solid rgba(255,255,255,.08);vertical-align:middle;}
+.pm-t td:first-child{padding-right:8px;line-height:1.3;}
+.pm-t td:not(:first-child){text-align:center;}
+.pm-t small{display:block;color:var(--muted);font-size:11px;}
+.pm-l{display:inline-block;width:22px;height:22px;line-height:22px;border-radius:50%;background:var(--c);color:#111;font-weight:800;font-size:12px;text-align:center;}
+.pm-dot{display:inline-block;width:16px;height:16px;border-radius:50%;border:2px solid var(--c);box-sizing:border-box;vertical-align:middle;}
+.pm-dot.f{background:var(--c);}
+.pm-dot.h{background:linear-gradient(90deg,var(--c) 50%,transparent 50%);}
+.pm-leg{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:2px 0 8px;}
+.pm-leg i{width:12px;height:12px;margin-right:4px;}
 .perfil-opt{flex:1;padding:12px 8px;border-radius:12px;border:1.5px solid rgba(255,255,255,.18);background:transparent;color:inherit;font-weight:700;font-size:14px;cursor:pointer;line-height:1.3;}
 .perfil-opt small{display:block;font-weight:500;font-size:11.5px;opacity:.75;margin-top:3px;}
 .perfil-opt.on{border-color:#ffd400;background:rgba(255,212,0,.14);color:#ffd400;}
@@ -684,7 +698,11 @@ function errMsg(code){
     perfil:'Escolhe o perfil deste acesso: Treinador ou Diretor.',
     toolarge:'Os dados ficaram demasiado grandes para guardar (provavelmente imagens muito pesadas nos logos). Usa imagens mais pequenas.',
     closed:'O registo está fechado. Peça ao administrador do TeamHub para criar o seu clube.',
-    data:'Dados inválidos. Recarrega a página (Ctrl+F5) e tenta de novo.'
+    data:'Dados inválidos. Recarrega a página (Ctrl+F5) e tenta de novo.',
+    weak:'A palavra-passe tem de ter pelo menos 6 caracteres.',
+    wait:'Já enviámos uma palavra-passe temporária há pouco. Vê o email (e o spam) e tenta de novo daqui a 10 minutos.',
+    atleta:'Não foi encontrado o atleta desta ficha. Grava o plantel e tenta de novo.',
+    already:'Este atleta já tem um acesso de pais. Usa "Gerar nova palavra-passe".',
   };
   return m[code] || 'Ocorreu um erro. Tenta de novo.';
 }
@@ -845,6 +863,7 @@ async function performLogin(username, password, remember){
       }else{
         isAdminSession = false; currentUser = r.user;
         await loadUserData(currentUser.username);
+        paisForcar = currentUser.perfil === 'pais' && !!currentUser.mudar;
         enterApp(); ok = true;
       }
     }catch(e){
@@ -1005,16 +1024,15 @@ function enterApp(){
   currentTab = 'inicio';
   showScreen('screenApp');
   render();
-  checkBirthdaysOnOpen();
-  checkFridaySummaryOnOpen();
-  if(!isAdminSession) setTimeout(avisoPrivacidadeSeNovo, 600);
+  if(!ehPais()){ checkBirthdaysOnOpen(); checkFridaySummaryOnOpen(); }
+  if(!isAdminSession && !ehPais()) setTimeout(avisoPrivacidadeSeNovo, 600);
 }
 
-document.getElementById('btnSettings').onclick = ()=>{ goTo('definicoes'); };
+document.getElementById('btnSettings').onclick = ()=>{ goTo(ehPais() ? 'minhaConta' : 'definicoes'); };
 document.getElementById('btnLogout').onclick = ()=>{
   clearRemembered();
   document.getElementById('rememberMe').checked = false;
-  session = null; currentUser = null; isAdminSession = false; adminUsers = []; resetData();
+  session = null; currentUser = null; isAdminSession = false; adminUsers = []; resetData(); paisForcar = false;
   document.getElementById('loginUser').value = ''; document.getElementById('loginPass').value = '';
   document.getElementById('loginErr').textContent = '';
   showScreen('screenLogin');
@@ -1091,7 +1109,9 @@ const MENU = [
   {id:'convocados', icon:'📣', label:'Convocados', sub:'Cartaz do jogo'},
   {id:'relatorios', icon:'📊', label:'Relatórios', sub:'Presenças, jogos e observações'},
   {id:'comunicacao', icon:'📢', label:'Comunicação', sub:'Comunicados e planos'},
-  {id:'definicoes', icon:'⚙️', label:'Definições', sub:'Conta, acessos e avisos', hidden:true}
+  {id:'definicoes', icon:'⚙️', label:'Definições', sub:'Conta, acessos e avisos', hidden:true},
+  {id:'meuFilho', icon:'👤', label:'Ficha do atleta', sub:'Dados, foto e documentos', paisOnly:true},
+  {id:'minhaConta', icon:'🔑', label:'A minha conta', sub:'Utilizador e palavra-passe', paisOnly:true}
 ];
 
 const PATROCINADORES = {
@@ -1203,7 +1223,7 @@ function renderInicio(wrap){
     <div class="home-blank"><img class="home-logo" src="${crest ? crest.src : ''}" alt="${escapeHtml(clube().nome)}"></div>
     <div class="home-wrap">
     <img class="home-logo-side" src="${crest ? crest.src : ''}" alt="">
-    <nav class="big-menu" id="bigMenu">${MENU.filter(m=>!m.hidden).map(m=>`
+    <nav class="big-menu" id="bigMenu">${menuVisivel().map(m=>`
       <button type="button" class="menu-btn" data-tab="${m.id}">
         <span class="mi">${m.icon}</span>
         <span class="mt"><b>${m.label}</b><small>${m.sub}</small></span>
@@ -1222,7 +1242,7 @@ function goHome(){ currentTab = 'inicio'; render(); toTop(); }
 /* barra com o botão grande "← Menu", visível dentro de cada secção */
 function paintSectionBar(){
   const bar = document.getElementById('sectionBar');
-  if(currentTab === 'inicio'){ bar.style.display = 'none'; bar.innerHTML = ''; return; }
+  if(currentTab === 'inicio' || paisForcar){ bar.style.display = 'none'; bar.innerHTML = ''; return; }
   const m = MENU.find(x=> x.id === currentTab);
   bar.style.display = 'flex';
   bar.innerHTML = `<button type="button" class="back-menu" id="backMenu">← Menu</button><span class="section-name">${m ? m.icon + ' ' + m.label : ''}</span>`;
@@ -1239,6 +1259,8 @@ function render(){
   paintSectionBar();
   document.body.classList.toggle('so-leitura', ehTreinador());
   document.body.dataset.tab = currentTab;
+  document.body.classList.toggle('modo-pais', ehPais());
+  if(ehPais()){ renderPais(subhead, wrap, fab); try{ paintPrintButton(); }catch(e){} return; }
 
   if(currentTab==='inicio'){ fab.style.display = 'none'; renderInicio(wrap); }
   else if(currentTab==='plantel') renderPlantel(subhead, wrap, fab);
@@ -2679,7 +2701,7 @@ function scoreLine(g){
 /* ---- Ficha do atleta: foto, dados, histórico, notas e documentos ---- */
 let fichaPid = null, fichaTab = 'dados';
 const FICHA_TABS = [['dados','👤','Dados'],['historico','📈','Histórico'],['notas','📝','Notas'],['docs','📎','Documentos']];
-const DOC_TIPOS = [['exame','🩺','Exame médico'],['inscricao','📝','Ficha de inscrição'],['modelo2','📋','Modelo 2 preenchido (devolvido pelos pais)'],['outro','📎','Outros documentos']];
+const DOC_TIPOS = [['exame','🩺','Exame médico'],['inscricao','📝','Ficha de inscrição'],['modelo2','📋','Modelo 2 preenchido (devolvido pelos pais)'],['outro','📎','Outros documentos'],['formulario','📄','Ficha enviada pelos pais (PDF)']];
 const NOTA_CATS = ['Evolução','Saúde / lesão','Comportamento','Encarregado de educação','Outro'];
 function iniciais(n){ const p = String(n||'').trim().split(/\s+/).filter(Boolean); return ((p[0]||'')[0]||'?').toUpperCase() + (p.length>1 ? p[p.length-1][0].toUpperCase() : ''); }
 function avatarHtml(p, px, attrs){
@@ -2687,7 +2709,7 @@ function avatarHtml(p, px, attrs){
   return p.foto ? `<img class="ava" src="${p.foto}" alt="" style="${s}" ${attrs||''}>` : `<div class="ava" style="${s}" ${attrs||''}>${escapeHtml(iniciais(p.name))}</div>`;
 }
 function openFicha(pid){ _fichaOpen = null; fichaPid = pid; fichaTab = 'dados'; plantelView = 'ficha'; render(); window.scrollTo(0,0); }
-async function fichaSave(okMsg){ try{ await saveUserData(); if(okMsg) showToast(okMsg); }catch(e){ showToast('Falha ao guardar', true); } }
+async function fichaSave(okMsg){ try{ if(ehPais()) await paisGuardar(); else await saveUserData(); if(okMsg) showToast(okMsg); }catch(e){ showToast(e && e.message==='toolarge' ? errMsg('toolarge') : 'Falha ao guardar', true); } }
 function fotoFromFile(f){
   return new Promise((resolve, reject)=>{
     if(!f || !/^image\//.test(f.type)) return reject(new Error('Escolhe uma fotografia'));
@@ -2704,7 +2726,7 @@ function fotoFromFile(f){
 }
 function anexoToDoc(f, tipo){
   return new Promise((resolve, reject)=>{
-    const by = (session && session.username) || '', id = 'd'+Date.now()+Math.random().toString(36).slice(2,6);
+    const by = ehPais() ? 'pais' : ((session && session.username) || ''), id = 'd'+Date.now()+Math.random().toString(36).slice(2,6);
     if(f.type === 'application/pdf'){
       if(f.size > 700*1024) return reject(new Error('PDF demasiado grande (máx. 700 KB). Tira antes uma fotografia ao documento.'));
       const r = new FileReader();
@@ -2732,8 +2754,8 @@ function renderFicha(subhead, wrap, fab){
   fab.style.display = 'none';
   const p = findPlayerBy(x=>x.id===fichaPid);
   if(!p){ plantelView = 'lista'; render(); return; }
-  subhead.innerHTML = `<div class="ghost-btn" id="fcBack">← Voltar ao plantel</div>`;
-  document.getElementById('fcBack').onclick = async ()=>{
+  subhead.innerHTML = ehPais() ? '' : `<div class="ghost-btn" id="fcBack">← Voltar ao plantel</div>`;
+  if(!ehPais()) document.getElementById('fcBack').onclick = async ()=>{
     if(fichaTab==='dados' && _fichaDirty){ const bd = document.getElementById('fcBody'); if(!fichaDadosCommit(p, bd)) return; await fichaSave('Dados guardados'); }
     plantelView = 'lista'; render(); };
   const idade = p.birth ? exactAge(p.birth)+' anos' : '';
@@ -2747,7 +2769,7 @@ function renderFicha(subhead, wrap, fab){
       </div>
       <input type="file" id="fcFotoIn" accept="image/*" style="display:none;">
     </div>
-    <div class="fc-tabs">${FICHA_TABS.map(t=>`<button type="button" class="${fichaTab===t[0]?'on':''}" data-ft="${t[0]}"><span>${t[1]}</span>${t[2]}</button>`).join('')}</div>
+    <div class="fc-tabs">${FICHA_TABS.filter(t=> !ehPais() || t[0]==='dados' || t[0]==='docs').map(t=>`<button type="button" class="${fichaTab===t[0]?'on':''}" data-ft="${t[0]}"><span>${t[1]}</span>${t[2]}</button>`).join('')}</div>
     <div id="fcBody"></div>`;
   wrap.querySelectorAll('[data-ft]').forEach(b=> b.onclick = async ()=>{
     if(fichaTab==='dados' && _fichaDirty){ const bd = document.getElementById('fcBody'); if(!fichaDadosCommit(p, bd)) return; await fichaSave('Dados guardados'); }
@@ -2822,7 +2844,7 @@ function fichaDadosHtml(p){
   const menor = !p.birth || exactAge(p.birth) < 18;
   return fichaCampos(p).map((sec,i)=>{
     const enc = sec[0].startsWith('Encarregado');
-    const campos = sec[2].map(c=>{
+    const campos = sec[2].filter(c=> !(ehPais() && FICHA_INTERNOS.includes(c[0]))).map(c=>{
       const [k,label,tipo,o] = [c[0],c[1],c[2],c[3]||{}];
       const cls = o.full ? 'fc-full' : '';
       if(k==='@aviso') return `<div class="fc-full fc-aviso">${label}</div>`;
@@ -2833,7 +2855,7 @@ function fichaDadosHtml(p){
       let ctl;
       if(tipo==='sel') ctl = `<select data-k="${k}"><option value="">—</option>${o.opts.map(x=>`<option ${p[k]===x?'selected':''}>${x}</option>`).join('')}</select>`;
       else if(tipo==='area') ctl = `<textarea data-k="${k}" rows="3">${v(k)}</textarea>`;
-      else ctl = `<input data-k="${k}" id="fd_${k}" type="${tipo}" ${o.attrs||''} ${tipo==='date'?`max="${k==='birth'?todayISO():'2100-12-31'}"`:''} value="${p[k]==null||p[k]===''?escapeHtml(o.def||''):v(k)}">`;
+      else ctl = `<input data-k="${k}" id="fd_${k}" type="${tipo}" ${ehPais()&&k==='name'?'readonly':''} ${o.attrs||''} ${tipo==='date'?`max="${k==='birth'?todayISO():'2100-12-31'}"`:''} value="${p[k]==null||p[k]===''?escapeHtml(o.def||''):v(k)}">`;
       return `<div class="${cls}"><div class="field-label">${label}</div>${ctl}</div>`;
     }).join('');
     const nota = enc && !menor ? `<div class="fc-aviso fc-full">Atleta maior de idade: esta secção normalmente não é necessária.</div>` : '';
@@ -2859,10 +2881,12 @@ function fichaDadosCommit(p, body){
 function fichaDados(p, body){
   _fichaDirty = false;
   body.innerHTML = `<div class="fc-note">Preencha o que souber. Pode guardar com campos em branco.</div>${fichaDadosHtml(p)}
+    ${ehPais() ? `<div class="card" style="margin-top:10px;"><div class="card-title">Guardar a ficha</div><div class="card-sub">Ao tocar em "Guardar dados" a ficha fica gravada no clube e fica também uma cópia em PDF no separador Documentos.</div></div>`
+    : `${ehTreinador() ? '' : `<div class="card" style="margin-top:10px;"><div class="card-title">👨‍👩‍👦 Acesso dos pais</div><div id="fcPaisBox"></div></div>`}
     <div class="card" style="margin-top:10px;"><div class="card-title">Imprimir ficha</div>
       <div class="card-sub" style="margin-bottom:10px;">Gera uma folha A4 com os dados do atleta (guardar em PDF ou imprimir).</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="ghost-btn" id="fpFull">🖨️ Ficha completa</button><button type="button" class="ghost-btn" id="fpPais">🖨️ Ficha para os pais</button></div>
-      <div class="card-sub" style="margin-top:8px;">A ficha para os pais não inclui o n.º de licença.</div></div>
+      <div class="card-sub" style="margin-top:8px;">A ficha para os pais não inclui o n.º de licença.</div></div>`}
     <div class="fc-savebar"><button type="button" class="btn-save" id="fdSave">Guardar dados</button></div>`;
   const q = k=> body.querySelector(`[data-k="${k}"]`);
   const upd = ()=>{
@@ -2882,10 +2906,13 @@ function fichaDados(p, body){
   document.getElementById('fdSave').onclick = async ()=>{
     if(!fichaDadosCommit(p, body)) return;
     _fichaOpen = Array.from(body.querySelectorAll('details.fc-det')).map(d=>d.open);
+    if(ehPais()){ try{ await paisPdfFicha(p); }catch(e){ console.error(e); showToast('Não foi possível criar o PDF; os dados foram guardados', true); } }
     render(); await fichaSave('Dados guardados');
   };
+  if(ehPais()) return;
   document.getElementById('fpFull').onclick = ()=>{ if(_fichaDirty && !fichaDadosCommit(p, body)) return; fichaImprimir(p, false); };
   document.getElementById('fpPais').onclick = ()=>{ if(_fichaDirty && !fichaDadosCommit(p, body)) return; fichaImprimir(p, true); };
+  const pb = document.getElementById('fcPaisBox'); if(pb) fichaAcessoPais(p, pb);
 }
 function fichaImprimir(p, paraPais){
   const secs = fichaCampos(p).map(sec=>{
@@ -2947,21 +2974,21 @@ function fichaDocs(p, body){
     const fs = p.docs.filter(d=>d.tipo===t[0]);
     return `<div class="card"><div style="display:flex;align-items:center;gap:10px;">
       <div style="font-size:24px;">${t[1]}</div><div style="flex:1;min-width:0;"><div class="card-title" style="margin:0;">${t[2]}</div>
-      <div class="card-sub">${fs.length ? '✅ '+fs.length+' ficheiro'+(fs.length>1?'s':'') : (t[0]==='outro'?'Opcional':'⚠️ Em falta')}</div></div>
-      <button type="button" class="ghost-btn" data-da="${t[0]}">📎 Anexar</button></div>
+      <div class="card-sub">${fs.length ? '✅ '+fs.length+' ficheiro'+(fs.length>1?'s':'') : (t[0]==='outro'||t[0]==='formulario'?'Opcional':'⚠️ Em falta')}</div></div>
+      ${t[0]==='formulario' ? '' : `<button type="button" class="ghost-btn" data-da="${t[0]}">📎 Anexar</button>`}</div>
       ${t[0]==='exame' ? `<div class="fc-two" style="margin-top:8px;"><div><div class="field-label">Exame válido até</div><input type="date" id="fdExVal" value="${escapeHtml(p.exameValidade||'')}"></div><div></div></div>` : ''}
       ${fs.map(d=>`<div class="fc-file"><div style="font-size:20px;">${d.type==='application/pdf'?'📄':'🖼️'}</div>
         <div style="flex:1;min-width:0;"><div class="fc-fn">${escapeHtml(d.name)}</div><div class="card-sub">${new Date(d.ts).toLocaleDateString('pt-PT')}${d.by?' · '+escapeHtml(d.by):''}</div></div>
         <button type="button" class="pill-btn pill-open" data-dv="${d.id}" aria-label="Ver" style="flex:0 0 auto;min-width:46px;justify-content:center;font-size:17px;">👁️</button>
-        <button type="button" class="icon-btn del" data-dd="${d.id}" aria-label="Apagar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button></div>`).join('')}</div>`;
+        ${ehPais() && d.by!=='pais' ? '' : `<button type="button" class="icon-btn del" data-dd="${d.id}" aria-label="Apagar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>`}</div>`).join('')}</div>`;
   };
   body.innerHTML = `<div class="card"><div style="display:flex;align-items:center;gap:10px;"><div style="font-size:24px;">📋</div>
       <div style="flex:1;min-width:0;"><div class="card-title" style="margin:0;">Modelo 2 do clube (para entregar aos pais)</div>
       <div class="card-sub">${m2 ? '✅ '+escapeHtml(m2.name) : 'Ainda não carregou o modelo. Carregue-o uma vez e serve para todos os atletas.'}</div></div></div>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
         ${m2 ? `<button type="button" class="ghost-btn" id="fm2Ver">👁️ Abrir / imprimir</button>` : ''}
-        <button type="button" class="ghost-btn" id="fm2Up">${m2 ? '🔄 Substituir' : '📎 Carregar modelo'}</button>
-        ${m2 ? `<button type="button" class="ghost-btn" id="fm2Del">🗑️ Remover</button>` : ''}</div>
+        ${ehPais() ? '' : `<button type="button" class="ghost-btn" id="fm2Up">${m2 ? '🔄 Substituir' : '📎 Carregar modelo'}</button>`}
+        ${m2 && !ehPais() ? `<button type="button" class="ghost-btn" id="fm2Del">🗑️ Remover</button>` : ''}</div>
       <input type="file" id="fm2In" accept="image/*,application/pdf" style="display:none;"></div>
     ${DOC_TIPOS.map(bloco).join('')}
     <input type="file" id="fdIn" accept="image/*,application/pdf" multiple style="display:none;">`;
@@ -2985,7 +3012,7 @@ function fichaDocs(p, body){
     p.docs = p.docs.filter(x=>x.id!==b.dataset.dd); fichaDocs(p, body); await fichaSave('Documento apagado');
   });
   const ev = document.getElementById('fdExVal'); if(ev) ev.onchange = async ()=>{ p.exameValidade = ev.value; await fichaSave(); };
-  document.getElementById('fm2Up').onclick = ()=> document.getElementById('fm2In').click();
+  const m2up = document.getElementById('fm2Up'); if(m2up) m2up.onclick = ()=> document.getElementById('fm2In').click();
   document.getElementById('fm2In').onchange = async e=>{
     const f = e.target.files && e.target.files[0]; e.target.value = ''; if(!f) return;
     try{
@@ -4869,6 +4896,8 @@ function formatTimePT(t){ return /^\d{2}:\d{2}$/.test(t || '') ? t.replace(':', 
 /* o que vai escrito no cartaz */
 function posterData(c){
   const byId = {}; userData.players.forEach(p=>{ byId[p.id] = p; });
+  const nomes = c.nomes ? Object.keys(c.nomes).map(id=> Object.assign({id}, c.nomes[id])) : null;
+  if(nomes) nomes.forEach(p=>{ byId[p.id] = p; });
   return {
     escalao: String(c.escalao || '').trim(),
     date: formatGameDate(c.date),
@@ -4878,7 +4907,7 @@ function posterData(c){
     time: formatTimePT(c.time),
     captain: c.captain && byId[c.captain] ? byId[c.captain].name : '',
     vice: c.vice && byId[c.vice] ? byId[c.vice].name : '',
-    others: sortedPlayers().filter(p=> c.called[p.id] && p.id !== c.captain && p.id !== c.vice).map(p=>({name:p.name, number:p.number}))
+    others: (nomes ? nomes.sort((a,b)=> (Number(a.number)||999)-(Number(b.number)||999) || String(a.name).localeCompare(String(b.name),'pt')) : sortedPlayers()).filter(p=> c.called[p.id] && p.id !== c.captain && p.id !== c.vice).map(p=>({name:p.name, number:p.number}))
   };
 }
 
@@ -5691,7 +5720,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.27-b';
+const APP_VERSAO = 'v2026.12.28-a';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
@@ -6506,6 +6535,7 @@ function paintAdminCard(){
     <div class="card-sub">O painel tranca-se sozinho ao fim de 5 minutos.</div>
     <div class="field-label">Hoje</div>${hojeHtml}
     <div class="field-label" style="margin-top:18px;">Últimos 30 dias</div>${diasHtml}
+    <div style="margin-top:18px;">${permMatrizHtml()}</div>
     <div class="field-label" style="margin-top:18px;">Pessoas e palavras-passe</div>${pessoasHtml}
     <div class="field-label" style="margin-top:18px;">Últimas alterações (quem apagou ou alterou)</div>${changesHtml}
     <div class="field-label" style="margin-top:18px;">Clube (nome e logo)</div>
@@ -6598,6 +6628,7 @@ async function paintTeamCard(){
     <div class="card-title">👥 Acessos da equipa</div>
     <div class="card-sub" style="line-height:1.55;">Cria um utilizador e palavra-passe para cada pessoa e escolhe o perfil. O <b>Diretor</b> edita tudo. O <b>Treinador</b> edita plantel, treinos, jogos e convocatórias, mas em Pagamentos e Comunicação só consulta.</div>
     <div style="margin-top:8px;">
+      ${permMatrizHtml()}
       ${r.members.length === 0 ? '<div class="bday-line">Ainda não criaste nenhum acesso adicional.</div>' : r.members.map(m=>`
         <div class="member-row">
           <div style="flex:1;min-width:0;"><div class="mname">${escapeHtml(m.username)}<span class="perfil-tag${m.perfil==='treinador'?' tr':''}">${m.perfil==='treinador'?'Treinador':'Diretor'}</span></div><div class="memail">${escapeHtml(m.email)}</div></div>
@@ -6614,6 +6645,268 @@ async function paintTeamCard(){
   box.querySelectorAll('[data-member]').forEach(el=>{
     el.onclick = ()=> openMemberSheet(r.members.find(m=>m.username === el.dataset.member));
   });
+}
+
+/* ===================================================================
+   ACESSO PAIS — só veem o seu atleta (o servidor também o garante)
+   =================================================================== */
+const PAIS_MENU = ['meuFilho','presencas','jogos','mensalidades','convocados','minhaConta'];
+const PAIS_CAMPOS = ['nomeCompleto','birth','sexo','paisNasc','naturalidade','cc','ccVal','nif','passaporte','passVal','titRes','titResVal','habilit',
+  'altura','peso','posicao','pe','tamanho','saude','morada','codPostal','localidade','paisRes','telemovel','telefone','email',
+  'paiNome','paiTel','paiEmail','maeNome','maeTel','maeEmail','encNome','encTel','encEmail','encMorada','encRel',
+  'repQual','repNome','repEmail','repTel','repDoc','repDocVal','repTitular','exameValidade'];
+let paisForcar = false, paisJogosView = 'jogos', paisPresSeason = '';
+function ehPais(){ return !!currentUser && !isAdminSession && currentUser.perfil === 'pais'; }
+function menuVisivel(){
+  if(ehPais()) return PAIS_MENU.map(id=> MENU.find(m=>m.id===id)).filter(Boolean);
+  return MENU.filter(m=> !m.hidden && !m.paisOnly);
+}
+async function paisGuardar(){
+  const p = userData.players[0];
+  if(!p) throw new Error('atleta');
+  const ficha = {};
+  PAIS_CAMPOS.forEach(k=>{ ficha[k] = p[k]==null ? '' : String(p[k]); });
+  ficha.foto = p.foto || '';
+  const docs = (p.docs || []).filter(d=> d.by === 'pais');
+  const r = await api('parentSave', Object.assign(auth(), {ficha, docs}));
+  if(!r.ok) throw new Error(r.error || 'server');
+  dataRev = r.rev;
+}
+/* PDF com os dados que os pais enviaram: fica guardado no fim da ficha (Documentos) */
+async function paisPdfFicha(p){
+  if(!window.jspdf) throw new Error('pdf');
+  const doc = new window.jspdf.jsPDF();
+  pdfHeader(doc, 'Ficha do atleta — dados enviados pelos pais');
+  let y = 38;
+  doc.setFontSize(10); doc.setFont(undefined,'normal');
+  doc.text('Atleta: ' + p.name + '    ·    Enviado em ' + new Date().toLocaleString('pt-PT'), 14, y); y += 8;
+  fichaCampos(p).forEach(sec=>{
+    const rows = sec[2].filter(c=> c[0][0]!=='@' && !FICHA_INTERNOS.includes(c[0]) && p[c[0]]!=null && String(p[c[0]]).trim()!=='')
+      .map(c=> [c[1], /^\d{4}-\d{2}-\d{2}$/.test(p[c[0]]) ? formatDatePT(p[c[0]]) : String(p[c[0]])]);
+    if(!rows.length) return;
+    if(y > 262){ doc.addPage(); y = 20; }
+    doc.setFont(undefined,'bold'); doc.setFontSize(11); doc.text(sec[0], 14, y); y += 5;
+    doc.setFont(undefined,'normal'); doc.setFontSize(9.5);
+    rows.forEach(r=>{
+      const linhas = doc.splitTextToSize(r[1], 100);
+      if(y + linhas.length*4.6 > 282){ doc.addPage(); y = 20; }
+      doc.setTextColor(90); doc.text(r[0], 14, y); doc.setTextColor(0); doc.text(linhas, 82, y);
+      y += Math.max(1, linhas.length) * 4.6;
+    });
+    y += 4;
+  });
+  const data = doc.output('datauristring');
+  const nome = 'Ficha_enviada_' + todayISO() + '.pdf';
+  const antigos = (p.docs||[]).filter(d=> d.tipo==='formulario' && d.by==='pais');
+  p.docs = (p.docs||[]).filter(d=> !(d.tipo==='formulario' && d.by==='pais' && d.name===nome));
+  const rest = p.docs.filter(d=> d.tipo==='formulario' && d.by==='pais').sort((a,b)=>b.ts-a.ts);
+  rest.slice(3).forEach(x=>{ p.docs = p.docs.filter(d=>d.id!==x.id); });
+  p.docs.push({id:'d'+Date.now()+Math.random().toString(36).slice(2,6), tipo:'formulario', name:nome, type:'application/pdf', data, ts:Date.now(), by:'pais'});
+}
+function renderPais(subhead, wrap, fab){
+  fab.style.display = 'none';
+  if(paisForcar && currentTab !== 'minhaConta') currentTab = 'minhaConta';
+  if(currentTab === 'meuFilho'){ renderMeuFilho(subhead, wrap, fab); return; }
+  const f = {inicio:renderInicio, presencas:renderPaisPresencas, jogos:renderPaisJogos, mensalidades:renderPaisMensal, convocados:renderPaisConvocados, minhaConta:renderMinhaConta}[currentTab] || renderInicio;
+  f(wrap);
+}
+function renderMeuFilho(subhead, wrap, fab){
+  const p = userData.players[0];
+  if(!p){ wrap.innerHTML = '<div class="empty-state"><div class="big">👤</div><p>Não foi possível encontrar a ficha do atleta.<br>Fala com o clube.</p></div>'; return; }
+  fichaPid = p.id;
+  if(fichaTab !== 'dados' && fichaTab !== 'docs') fichaTab = 'dados';
+  renderFicha(subhead, wrap, fab);
+}
+function renderPaisPresencas(wrap){
+  const p = userData.players[0];
+  if(!p){ wrap.innerHTML = ''; return; }
+  const trs = userData.trainings.filter(t=> t.attendance && p.id in t.attendance).sort((a,b)=> String(b.date).localeCompare(String(a.date)));
+  const seasons = [...new Set(trs.map(t=> seasonOf(t.date)))].filter(Boolean);
+  if(!seasons.length){ wrap.innerHTML = '<div class="empty-state"><div class="big">✅</div><p>Ainda não há treinos registados.</p></div>'; return; }
+  if(!paisPresSeason || !seasons.includes(paisPresSeason)) paisPresSeason = seasons.includes(getEpoca()) ? getEpoca() : seasons[0];
+  const lista = trs.filter(t=> seasonOf(t.date) === paisPresSeason);
+  const pres = lista.filter(t=> t.attendance[p.id]).length, falt = lista.length - pres, pct = lista.length ? Math.round(100*pres/lista.length) : 0;
+  wrap.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;"><div class="card-title" style="margin:0;">Presenças nos treinos</div>
+    <select id="ppSel" style="width:auto;padding:8px 10px;font-size:13.5px;">${seasons.map(s=>`<option ${s===paisPresSeason?'selected':''}>${s}</option>`).join('')}</select></div>
+    <div class="pf-grid"><div class="pf-box"><b>${pres}</b><span>🏃 Presente</span></div><div class="pf-box"><b>${falt}</b><span>🚫 Faltou</span></div><div class="pf-box"><b>${pct}%</b><span>Assiduidade</span></div></div></div>
+    <div class="list" style="margin-top:12px;">${lista.map(t=>`<div class="card"><div class="card-row"><div class="card-body"><div class="card-title">${formatDatePT(t.date)}</div></div>
+      <span class="tag ${t.attendance[p.id]?'paid':'unpaid'}">${t.attendance[p.id]?'Presente':'Faltou'}</span></div></div>`).join('')}</div>`;
+  document.getElementById('ppSel').onchange = e=>{ paisPresSeason = e.target.value; renderPaisPresencas(wrap); };
+}
+function renderPaisJogos(wrap){
+  const sw = `<div class="seg-switch" id="pjSwitch"><button type="button" data-v="jogos" class="${paisJogosView==='jogos'?'on':''}">⚽ Jogos</button><button type="button" data-v="cal" class="${paisJogosView==='cal'?'on':''}">📅 Calendário</button></div>`;
+  let corpo;
+  if(paisJogosView === 'cal') corpo = calendarioHtml();
+  else{
+    const games = userData.games.slice().sort((a,b)=> String(b.date).localeCompare(String(a.date)));
+    corpo = games.length ? `<div class="list">${games.map(g=>{
+      const tem = g.scoreUs!=='' && g.scoreUs!=null && g.scoreThem!=='' && g.scoreThem!=null;
+      return `<div class="card"><div class="card-title game-title">${gameTitleHtml(g)}</div><div class="card-sub">${formatDatePT(g.date)}${g.place?' · '+escapeHtml(g.place):''}${g.time?' · '+escapeHtml(g.time):''}</div>
+        <div class="card-meta"><span class="tag count-tag">${tem ? escapeHtml(scoreLine(g)) : 'por disputar'}</span></div></div>`; }).join('')}</div>`
+      : '<div class="empty-state"><div class="big">⚽</div><p>Ainda não há jogos registados.</p></div>';
+  }
+  wrap.innerHTML = sw + corpo;
+  wrap.querySelectorAll('#pjSwitch button').forEach(b=> b.onclick = ()=>{ paisJogosView = b.dataset.v; render(); });
+}
+function renderPaisMensal(wrap){
+  const p = userData.players[0];
+  const pagos = userData.mensalidades.slice().sort((a,b)=> (b.ts||0)-(a.ts||0));
+  wrap.innerHTML = mensMapaHtml() + (pagos.length ? `<div class="list" style="margin-top:12px;">${pagos.map(m=>{
+    const k = String(m.month || String(m.date||'').slice(0,7));
+    return `<div class="card"><div class="card-title">${escapeHtml(p ? p.name : '')}</div><div class="card-sub">Mensalidade ${MESES_ABR[parseInt(k.slice(5,7),10)-1]||''}/${k.slice(2,4)} · ${Number(m.amount).toFixed(2)} €</div></div>`; }).join('')}</div>` : '');
+}
+function renderPaisConvocados(wrap){
+  const list = convSorted();
+  wrap.innerHTML = list.length ? `<div class="list">${list.map(c=>`<div class="card"><div class="card-row"><div class="card-body">
+      <div class="card-title">${c.escalao ? escapeHtml(c.escalao) : ''} · ${c.date ? formatDatePT(c.date) : 'Sem data'}</div>
+      <div class="card-sub">${escapeHtml([c.opponent ? 'vs ' + c.opponent : '', c.place || '', c.meet ? 'Concentração ' + c.meet : '', c.time ? 'Jogo ' + c.time : ''].filter(Boolean).join(' · '))}</div></div></div>
+      <div class="card-actions"><button type="button" class="pill-btn pill-open" data-cz="${c.id}">Ver cartaz</button></div></div>`).join('')}</div>`
+    : '<div class="empty-state"><div class="big">📣</div><p>Ainda não há convocatórias partilhadas.</p></div>';
+  wrap.querySelectorAll('[data-cz]').forEach(b=> b.onclick = ()=> abrirCartazPais(b.dataset.cz));
+}
+async function abrirCartazPais(id){
+  const c = userData.convocatorias.find(x=>x.id === id);
+  if(!c) return;
+  openSheetRaw(`<h2>Cartaz do jogo</h2><canvas id="pvCanvas" style="width:100%;height:auto;border-radius:12px;"></canvas>
+    <div class="sheet-actions"><button class="btn-cancel" id="pvClose">Fechar</button><button class="btn-save" id="pvSave">Guardar imagem</button></div>`);
+  document.getElementById('pvClose').onclick = closeSheet;
+  const cv = document.getElementById('pvCanvas'); cv.width = POSTER_W;
+  const crest = await loadCrest(), spons = await loadSponsorImgs();
+  drawPoster(cv, posterData(c), crest, spons);
+  document.getElementById('pvSave').onclick = ()=> cv.toBlob(async b=>{
+    if(!b) return;
+    const file = (typeof File !== 'undefined') ? new File([b], 'Convocatoria.png', {type:'image/png'}) : null;
+    if(file && navigator.canShare && navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file]}); }catch(e){} }
+    else fallbackDownloadBlob(b, 'Convocatoria.png');
+  });
+}
+function renderMinhaConta(wrap){
+  const eye = '<button type="button" class="pw-eye" aria-label="Mostrar palavra-passe">' + EYE_ON + '</button>';
+  const forcar = paisForcar, atl = userData.players[0];
+  wrap.innerHTML = `${forcar ? '<div class="bday-note">🔐 Por segurança, escolhe agora uma palavra-passe só tua para continuar.</div>' : ''}
+    <div class="card fc-form"><div class="card-title">🔑 A minha conta</div>
+    <div class="card-sub" style="margin-bottom:8px;">Atleta: <b>${escapeHtml(atl ? atl.name : '')}</b></div>
+    <div class="field-label">Nome de utilizador</div><input type="text" id="mcUser" autocapitalize="none" autocomplete="username" value="${escapeHtml(currentUser.username)}">
+    <div class="field-label">Email (para recuperar a palavra-passe)</div><input type="email" id="mcMail" value="${escapeHtml(currentUser.email||'')}">
+    <div class="field-label">Palavra-passe nova${forcar ? '' : ' (deixa em branco para manter)'}</div><div class="pw-wrap"><input type="password" id="mcP1" autocomplete="new-password">${eye}</div>
+    <div class="field-label">Repetir a palavra-passe nova</div><div class="pw-wrap"><input type="password" id="mcP2" autocomplete="new-password">${eye}</div>
+    <div class="card-sub" style="margin-top:6px;">Mínimo 6 caracteres. Se te esqueceres, no ecrã de entrada toca em "Esqueci a palavra-passe" e enviamos uma temporária para o email.</div>
+    <div class="err-msg" id="mcErr"></div>
+    <div class="stack" style="margin-top:12px;"><button type="button" class="btn btn-primary" id="mcSave">Guardar</button>
+    <button type="button" class="btn btn-ghost" id="mcOut">Terminar sessão</button></div></div>`;
+  document.getElementById('mcOut').onclick = ()=> document.getElementById('btnLogout').click();
+  document.getElementById('mcSave').onclick = async ()=>{
+    const err = document.getElementById('mcErr'); err.textContent = '';
+    const u = document.getElementById('mcUser').value.trim(), em = document.getElementById('mcMail').value.trim();
+    const p1 = document.getElementById('mcP1').value, p2 = document.getElementById('mcP2').value;
+    if(!u || !em){ err.textContent = errMsg('missing'); return; }
+    if(forcar && !p1){ err.textContent = 'Escolhe a palavra-passe nova.'; return; }
+    if(p1 && p1.length < 6){ err.textContent = errMsg('weak'); return; }
+    if(p1 !== p2){ err.textContent = 'As duas palavras-passe não são iguais.'; return; }
+    if(p1 && p1 === session.password){ err.textContent = 'Escolhe uma palavra-passe diferente da atual.'; return; }
+    const btn = document.getElementById('mcSave'); btn.disabled = true; btn.textContent = 'A guardar…';
+    const r = await api('updateAccount', Object.assign(auth(), {new:{username:u, password:p1, escalao:currentUser.escalao, email:em}}));
+    btn.disabled = false; btn.textContent = 'Guardar';
+    if(!r.ok){ err.textContent = errMsg(r.error); return; }
+    session.username = r.user.username; if(p1) session.password = p1;
+    Object.assign(currentUser, r.user, {mudar:false});
+    if(getRemembered()) setRemembered(session.username, session.password);
+    const eraForcar = paisForcar; paisForcar = false;
+    showToast('Dados guardados');
+    if(eraForcar) goHome(); else render();
+  };
+}
+
+/* ---- Diretor: criar e gerir o acesso dos pais, na ficha do atleta ---- */
+function slugUser(n){
+  const w = String(n||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z\s]/g,' ').trim().split(/\s+/).filter(Boolean);
+  return !w.length ? '' : (w.length > 1 ? w[0] + '.' + w[w.length-1] : w[0]);
+}
+function telDe(p){ for(const k of ['encTel','paiTel','maeTel','telemovel','telefone']){ const d = String(p[k]||'').replace(/\D/g,''); const n = d.length > 9 ? d.slice(-9) : d; if(n.length === 9) return n; } return ''; }
+function mailDe(p){ for(const k of ['encEmail','paiEmail','maeEmail','email']){ if(p[k] && /^\S+@\S+\.\S+$/.test(p[k])) return p[k]; } return ''; }
+function abrirMensagemPais(titulo, msg){
+  openSheetRaw(`<h2>${titulo}</h2><div class="card-sub" style="line-height:1.5;margin-bottom:8px;">Envia esta mensagem aos pais (WhatsApp ou SMS):</div>
+    <textarea id="mpMsg" rows="8" style="width:100%;font-size:13px;line-height:1.4;">${escapeHtml(msg)}</textarea>
+    <div class="stack" style="margin-top:10px;"><button type="button" class="btn btn-primary" id="mpWa">💬 Enviar por WhatsApp</button>
+    <button type="button" class="btn btn-secondary" id="mpCopy">📋 Copiar mensagem</button><button type="button" class="btn btn-ghost" id="mpClose">Fechar</button></div>`);
+  const txt = ()=> document.getElementById('mpMsg').value;
+  document.getElementById('mpWa').onclick = ()=> window.open('https://wa.me/?text=' + encodeURIComponent(txt()), '_blank');
+  document.getElementById('mpCopy').onclick = async ()=>{ try{ await navigator.clipboard.writeText(txt()); showToast('Mensagem copiada'); }catch(e){ document.getElementById('mpMsg').select(); } };
+  document.getElementById('mpClose').onclick = closeSheet;
+}
+async function fichaAcessoPais(p, box){
+  box.innerHTML = '<div class="card-sub">A carregar…</div>';
+  const r = await api('listParents', Object.assign(auth(), {target: currentUser.username}));
+  if(!document.body.contains(box)) return;
+  if(!r.ok){ box.innerHTML = `<div class="card-sub">${escapeHtml(errMsg(r.error))}</div>`; return; }
+  const ac = r.parents.find(x=> x.atleta === p.id);
+  const enviado = p.paisTs ? `<div class="card-sub" style="margin-top:6px;">📥 Dados enviados pelos pais em ${new Date(p.paisTs).toLocaleDateString('pt-PT')}</div>` : '';
+  if(ac){
+    box.innerHTML = `<div class="member-row"><div style="flex:1;min-width:0;"><div class="mname">${escapeHtml(ac.username)}<span class="perfil-tag pa">Pais</span></div><div class="memail">${escapeHtml(ac.email)}</div></div></div>
+      <div class="card-sub" style="margin-top:6px;">${ac.mudar ? '⏳ Ainda não definiram palavra-passe própria' : '✅ Ativo'}${ac.ultimo ? ' · último acesso ' + formatDatePT(ac.ultimo) : ''}</div>${enviado}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"><button type="button" class="ghost-btn" id="apNova">🔑 Gerar nova palavra-passe</button><button type="button" class="ghost-btn" id="apDel">🗑️ Remover acesso</button></div>`;
+    document.getElementById('apNova').onclick = async ()=>{
+      if(!await confirmBox('Gerar nova palavra-passe?', `A palavra-passe atual de <b>${escapeHtml(ac.username)}</b> deixa de funcionar. Será enviada uma temporária para ${escapeHtml(ac.email)}.`, 'Gerar')) return;
+      const x = await api('resetParent', Object.assign(auth(), {target: currentUser.username, alvo: ac.username, enviarEmail: true}));
+      if(!x.ok){ showToast(errMsg(x.error), true); return; }
+      fichaAcessoPais(p, box);
+      abrirMensagemPais('🔑 Palavra-passe temporária', `Olá! Nova palavra-passe temporária para a ficha de ${p.name} na app TeamHub:\n\n${APP_URL}\nUtilizador: ${ac.username}\nPalavra-passe temporária: ${x.temp}\n\nAo entrar, a app pede para escolher uma palavra-passe nova.${x.emailSent ? '\n(Também enviámos para o email.)' : ''}`);
+    };
+    document.getElementById('apDel').onclick = async ()=>{
+      if(!await confirmBox('Remover o acesso dos pais?', `<b>${escapeHtml(ac.username)}</b> deixa de poder entrar. Os dados da ficha não são apagados.`, 'Sim, remover', true)) return;
+      const x = await api('removeParent', Object.assign(auth(), {target: currentUser.username, alvo: ac.username}));
+      if(!x.ok){ showToast(errMsg(x.error), true); return; }
+      showToast('Acesso removido'); fichaAcessoPais(p, box);
+    };
+    return;
+  }
+  box.innerHTML = `<div class="card-sub" style="line-height:1.5;">Ainda sem acesso. Os pais só veem a ficha deste atleta, as mensalidades, presenças, jogos, calendário e cartazes dele.</div>${enviado}
+    <div class="field-label">Utilizador (primeiro e último nome do atleta)</div><input type="text" id="apUser" autocapitalize="none" value="${escapeHtml(slugUser(p.name))}">
+    <div class="field-label">Palavra-passe inicial (telemóvel do encarregado de educação)</div><input type="text" id="apPass" inputmode="numeric" value="${escapeHtml(telDe(p))}" placeholder="9 dígitos">
+    <div class="field-label">Email dos pais (para recuperar a palavra-passe)</div><input type="email" id="apMail" value="${escapeHtml(mailDe(p))}">
+    <div class="card-sub" style="margin-top:6px;">No primeiro acesso a app obriga os pais a escolherem uma palavra-passe nova.</div>
+    <div class="err-msg" id="apErr"></div><button type="button" class="btn btn-secondary" id="apCria" style="margin-top:8px;">Criar acesso dos pais</button>`;
+  document.getElementById('apCria').onclick = async ()=>{
+    const err = document.getElementById('apErr'); err.textContent = '';
+    const base = document.getElementById('apUser').value.trim(), pass = document.getElementById('apPass').value.trim(), mail = document.getElementById('apMail').value.trim();
+    if(!base || !pass || !mail){ err.textContent = errMsg('missing'); return; }
+    const btn = document.getElementById('apCria'); btn.disabled = true; btn.textContent = 'A criar…';
+    let u = base, x;
+    for(let i = 2; i <= 8; i++){
+      x = await api('addParent', Object.assign(auth(), {target: currentUser.username, member:{username:u, password:pass, email:mail, atleta:p.id, atletaNome:p.name, enviarEmail:true}}));
+      if(x.ok || x.error !== 'exists') break;
+      u = base + i;
+    }
+    btn.disabled = false; btn.textContent = 'Criar acesso dos pais';
+    if(!x.ok){ err.textContent = errMsg(x.error); return; }
+    showToast(x.emailSent ? 'Acesso criado — email enviado' : 'Acesso criado');
+    fichaAcessoPais(p, box);
+    abrirMensagemPais('📲 Enviar acesso aos pais', `Olá! Já pode consultar e completar a ficha de ${p.name} na app TeamHub (dados, foto e documentos), ver as presenças, jogos, cartazes e mensalidades.\n\n${APP_URL}\nUtilizador: ${x.member.username}\nPalavra-passe inicial: o telemóvel do encarregado de educação (9 dígitos)\n\nNo primeiro acesso a app pede para escolher uma palavra-passe nova.`);
+  };
+}
+
+/* ---- Quem acede a quê (T = Treinador, D = Diretor, P = Pais) ---- */
+const PERM_LINHAS = [
+  ['Plantel e dados de todos os atletas',2,2,0],
+  ['Ficha do atleta (dados, foto, documentos)',2,2,2,'Pais: só a do filho'],
+  ['Notas internas e n.º de licença',2,2,0],
+  ['Presenças nos treinos',2,2,1,'Pais: só as do filho'],
+  ['Jogos e calendário',2,2,1],
+  ['Convocados e cartazes',2,2,1],
+  ['Pagamentos (mapa de mensalidades)',1,2,1,'Pais: só os do filho'],
+  ['Comunicação (comunicados e planos)',1,2,0],
+  ['Relatórios',2,2,0],
+  ['Definições da equipa e do clube',1,2,0],
+  ['Criar acessos de Treinador e Diretor',0,1,0,'Só a conta principal'],
+  ['Criar acessos dos pais',0,2,0,'Conta principal e Diretores']
+];
+function permMatrizHtml(){
+  const dot = (c,n)=> `<span class="pm-dot ${n===2?'f':n===1?'h':'e'}" style="--c:${c}"></span>`;
+  return `<div class="pm-box"><div class="field-label" style="margin-top:0;">Quem acede a quê</div>
+    <div class="pm-leg"><span><i class="pm-dot f" style="--c:#fff"></i> edita</span><span><i class="pm-dot h" style="--c:#fff"></i> só consulta</span><span><i class="pm-dot e" style="--c:#fff"></i> sem acesso</span></div>
+    <table class="pm-t"><thead><tr><th></th><th><span class="pm-l" style="--c:#ffd400">T</span></th><th><span class="pm-l" style="--c:#5cc0e0">D</span></th><th><span class="pm-l" style="--c:#5fd08a">P</span></th></tr></thead><tbody>
+    ${PERM_LINHAS.map(l=>`<tr><td>${l[0]}${l[4] ? `<small>${l[4]}</small>` : ''}</td><td>${dot('#ffd400',l[1])}</td><td>${dot('#5cc0e0',l[2])}</td><td>${dot('#5fd08a',l[3])}</td></tr>`).join('')}
+    </tbody></table><div class="card-sub" style="margin-top:6px;"><b>T</b> Treinador · <b>D</b> Diretor · <b>P</b> Pais</div></div>`;
 }
 
 const APP_URL = 'https://teamhub.pt/';
