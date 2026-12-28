@@ -717,6 +717,7 @@ function errMsg(code){
     weak:'A palavra-passe tem de ter pelo menos 6 caracteres.',
     wait:'Já enviámos uma palavra-passe temporária há pouco. Vê o email (e o spam) e tenta de novo daqui a 10 minutos.',
     atleta:'Não foi encontrado o atleta desta ficha. Grava o plantel e tenta de novo.',
+    expired:'Este acesso terminou (os acessos dos pais acabam a 15 de setembro). Fala com o clube para o renovar.',
     already:'Este atleta já tem um acesso de pais. Usa "Gerar nova palavra-passe".',
   };
   return m[code] || 'Ocorreu um erro. Tenta de novo.';
@@ -862,7 +863,7 @@ async function performLogin(username, password, remember){
   const r = await api('login', {username, password, device: deviceLabel()});
   if(!r.ok){
     errEl.textContent = errMsg(r.error);
-    if(r.error === 'invalid') clearRemembered();
+    if(r.error === 'invalid' || r.error === 'expired') clearRemembered();
   }else{
     session = {username, password};
     try{
@@ -5934,7 +5935,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.29-c';
+const APP_VERSAO = 'v2026.12.29-d';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
@@ -6195,8 +6196,8 @@ function paintNovoPlantelPage(box){
       R.estado[id] = 'nao';
     }
   };
-  box.querySelectorAll('[data-rn]').forEach(b=> b.onclick = ()=>{ decide(b.dataset.rn, b.dataset.v); guardar(); });
-  const all = box.querySelector('#rnAll'); if(all) all.onclick = ()=>{ lista.forEach(p=>decide(p.id,'sim')); guardar(); };
+  box.querySelectorAll('[data-rn]').forEach(b=> b.onclick = ()=>{ decide(b.dataset.rn, b.dataset.v); if(b.dataset.v==='sim') renovarAcessosPais([b.dataset.rn]); guardar(); });
+  const all = box.querySelector('#rnAll'); if(all) all.onclick = ()=>{ lista.forEach(p=>decide(p.id,'sim')); renovarAcessosPais(lista.map(p=>p.id)); guardar(); };
   box.querySelectorAll('[data-adv]').forEach(b=> b.onclick = ()=>{ const a = getAdversarios().find(x=>x.id===b.dataset.adv); if(a && !a.epocas.includes(R.ep)) a.epocas.push(R.ep); guardar(); });
   box.querySelectorAll('[data-comp]').forEach(b=> b.onclick = ()=>{ const c = getCompeticoes().find(x=>x.id===b.dataset.comp); if(c) getCompeticoes().push({id:uid(), name:c.name, kind:c.kind, season:R.ep}); guardar(); });
   box.querySelector('#rnDone').onclick = async ()=>{
@@ -7052,6 +7053,14 @@ function abrirMensagemPais(titulo, msg){
   document.getElementById('mpCopy').onclick = async ()=>{ try{ await navigator.clipboard.writeText(txt()); showToast('Mensagem copiada'); }catch(e){ document.getElementById('mpMsg').select(); } };
   document.getElementById('mpClose').onclick = closeSheet;
 }
+/* quem fica no clube na nova época mantém o acesso dos pais (mesma palavra-passe); quem sai deixa-o terminar a 15 de setembro */
+async function renovarAcessosPais(ids){
+  if(!ids || !ids.length || ehTreinador() || ehPais()) return;
+  try{
+    const x = await api('renewParents', Object.assign(auth(), {target: currentUser.username, ids}));
+    if(x && x.ok && x.renovados) showToast(x.renovados === 1 ? 'Acesso dos pais renovado' : x.renovados + ' acessos dos pais renovados');
+  }catch(e){}
+}
 async function fichaAcessoPais(p, box){
   box.innerHTML = '<div class="card-sub">A carregar…</div>';
   const r = await api('listParents', Object.assign(auth(), {target: currentUser.username}));
@@ -7066,9 +7075,15 @@ async function fichaAcessoPais(p, box){
       <div id="apQuem" class="card-sub" style="display:none;margin-top:8px;line-height:1.6;">${info
         ? `<b>Criado para:</b> ${escapeHtml(REL_PAIS[info.rel] || info.rel)}${info.nome ? ' — ' + escapeHtml(info.nome) : ''}<br><b>Email:</b> ${escapeHtml(ac.email)}<br><b>Criado em:</b> ${new Date(info.ts).toLocaleDateString('pt-PT')}`
         : `Não ficou registado a quem foi criado (acesso criado antes desta opção).<br><b>Email:</b> ${escapeHtml(ac.email)}`}</div>
-      <div class="card-sub" style="margin-top:6px;">${ac.mudar ? '⏳ Ainda não definiram palavra-passe própria' : '✅ Ativo'}${ac.ultimo ? ' · último acesso ' + formatDatePT(ac.ultimo) : ''}</div>${enviado}
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"><button type="button" class="ghost-btn" id="apNova">🔑 Gerar nova palavra-passe</button><button type="button" class="ghost-btn" id="apDel">🗑️ Remover acesso</button></div>`;
+      <div class="card-sub" style="margin-top:6px;">${ac.expirado ? '⛔ Acesso terminado' : (ac.mudar ? '⏳ Ainda não definiram palavra-passe própria' : '✅ Ativo')}${ac.ultimo ? ' · último acesso ' + formatDatePT(ac.ultimo) : ''}</div>
+      <div class="card-sub" style="margin-top:4px;${ac.expirado ? 'color:#ff8a80;' : ''}">${ac.ate ? (ac.expirado ? '📅 Terminou em ' : '📅 Válido até ') + formatDatePT(ac.ate) : ''}</div>${enviado}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"><button type="button" class="ghost-btn" id="apRenova">🔄 Renovar acesso</button><button type="button" class="ghost-btn" id="apNova">🔑 Gerar nova palavra-passe</button><button type="button" class="ghost-btn" id="apDel">🗑️ Remover acesso</button></div>`;
     document.getElementById('apEye').onclick = ()=>{ const q = document.getElementById('apQuem'); q.style.display = q.style.display === 'none' ? 'block' : 'none'; };
+    document.getElementById('apRenova').onclick = async ()=>{
+      const x = await api('renewParents', Object.assign(auth(), {target: currentUser.username, ids:[p.id]}));
+      if(!x.ok){ showToast(errMsg(x.error), true); return; }
+      showToast('Acesso renovado — a palavra-passe mantém-se'); fichaAcessoPais(p, box);
+    };
     document.getElementById('apNova').onclick = async ()=>{
       if(!await confirmBox('Gerar nova palavra-passe?', `A palavra-passe atual de <b>${escapeHtml(ac.username)}</b> deixa de funcionar. Será enviada uma temporária para ${escapeHtml(ac.email)}.`, 'Gerar')) return;
       const x = await api('resetParent', Object.assign(auth(), {target: currentUser.username, alvo: ac.username, enviarEmail: true}));
@@ -7091,7 +7106,7 @@ async function fichaAcessoPais(p, box){
     <div id="apNomeBox" style="display:none;"><div class="field-label">Nome</div><input type="text" id="apNome"></div>
     <div class="field-label">Palavra-passe inicial (telemóvel da pessoa escolhida)</div><input type="text" id="apPass" inputmode="numeric" value="${escapeHtml(telDe(p))}" placeholder="9 dígitos">
     <div class="field-label">Email (para recuperar a palavra-passe)</div><input type="email" id="apMail" value="${escapeHtml(mailDe(p))}">
-    <div class="card-sub" style="margin-top:6px;">No primeiro acesso a app obriga os pais a escolherem uma palavra-passe nova.</div>
+    <div class="card-sub" style="margin-top:6px;">No primeiro acesso a app obriga os pais a escolherem uma palavra-passe nova. O acesso termina a 15 de setembro; quem fica no clube é renovado na renovação da época.</div>
     <div class="err-msg" id="apErr"></div><button type="button" class="btn btn-secondary" id="apCria" style="margin-top:8px;">Criar acesso dos pais</button>`;
   const relSel = document.getElementById('apRel');
   const preencher = ()=>{
