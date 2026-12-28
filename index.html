@@ -173,6 +173,17 @@ body.natal #thSnow{display:block;}
 .fc-cam{position:absolute;right:-2px;bottom:-2px;background:var(--gold);color:#0a1f2b;border-radius:50%;width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-size:15px;border:2px solid var(--bg-0,#0a1f2b);}
 .fc-name{font-size:20px;font-weight:800;line-height:1.2;}
 .fc-link{background:none;border:0;color:var(--gold);font-family:inherit;font-weight:700;font-size:13px;padding:6px 0 0;cursor:pointer;}
+.foto-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0;}
+.foto-grid .ft{position:relative;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:#0b2230;border:1px solid rgba(255,255,255,0.1);padding:0;cursor:pointer;}
+.foto-grid .ft img{width:100%;height:100%;object-fit:cover;display:block;}
+.foto-grid .ft.up{opacity:.45;}
+.foto-vazio{text-align:center;color:var(--muted);font-size:14px;padding:26px 8px;line-height:1.5;}
+#fjView{position:fixed;inset:0;z-index:55;background:rgba(2,6,9,.96);display:flex;flex-direction:column;}
+#fjView .fv-img{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:10px;position:relative;}
+#fjView .fv-img img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px;}
+#fjView .fv-nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:64px;border:0;border-radius:12px;background:rgba(255,255,255,.14);color:#fff;font-size:26px;cursor:pointer;}
+#fjView .fv-bar{display:flex;gap:8px;padding:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));background:#061219;}
+#fjView .fv-bar button{flex:1;}
 .fc-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px;}
 .fc-tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid rgba(255,255,255,0.12);background:var(--bg-1,#0f2a38);color:var(--muted);font-family:inherit;font-weight:700;font-size:12px;padding:9px 2px;border-radius:12px;cursor:pointer;}
 .fc-tabs button span{font-size:18px;}
@@ -4169,10 +4180,12 @@ function renderJogos(subhead, wrap, fab){
             Enviar PDF
           </button></div>
         </div>
+        <div class="card-actions" style="margin-top:8px;"><button type="button" class="pill-btn pill-open" data-fj="${g.id}" style="flex:1;justify-content:center;">📷 Fotos do jogo</button></div>
       </div>`;
     }).join('')}</div>`;
 
     wireJogosSwitch();
+    wrap.querySelectorAll('[data-fj]').forEach(el=>{ el.onclick = ()=> openFotosJogo(el.dataset.fj); });
     wrap.querySelectorAll('[data-action="del"]').forEach(el=>{
       el.onclick = async (e)=>{
         e.stopPropagation();
@@ -5724,6 +5737,145 @@ function descarregarDoc(a){
   for(let i=0;i<bin.length;i++) u8[i] = bin.charCodeAt(i);
   fallbackDownloadBlob(new Blob([u8], {type:a.type||'application/octet-stream'}), a.name || 'Modelo2.pdf');
 }
+
+/* ===================================================================
+   FOTOS DO JOGO — pais e staff adicionam; todos veem e descarregam
+   (as fotos ficam na Drive, fora dos dados da equipa)
+   =================================================================== */
+let fjGame = null, fjList = [], fjFull = {}, fjIdx = -1;
+function fotoCarregar(file){
+  return new Promise((res, rej)=>{
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = ()=>{ URL.revokeObjectURL(url); res(img); };
+    img.onerror = ()=>{ URL.revokeObjectURL(url); rej(new Error('img')); };
+    img.src = url;
+  });
+}
+function fotoJpeg(img, lado, q){
+  const k = Math.min(1, lado / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
+  const w = Math.max(1, Math.round((img.naturalWidth || img.width) * k)), h = Math.max(1, Math.round((img.naturalHeight || img.height) * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0,0,w,h); g.drawImage(img, 0, 0, w, h);
+  return c.toDataURL('image/jpeg', q);
+}
+async function fotoPreparar(file){
+  const img = await fotoCarregar(file);
+  let lado = 1280, q = 0.72, data = fotoJpeg(img, lado, q);
+  while(data.length > 1600000 && lado > 700){ lado -= 250; data = fotoJpeg(img, lado, q); }
+  if(data.length > 1600000) throw new Error('grande');
+  return {data, thumb: fotoJpeg(img, 240, 0.6)};
+}
+function fjErro(code){
+  return code==='toomany' ? 'Já há fotos a mais neste jogo (limite atingido).' : code==='badfile' ? 'Esta foto não pôde ser enviada.' : code==='forbidden' ? 'Só pode apagar as suas fotos.' : errMsg(code);
+}
+function fjJogoTitulo(g){ return 'vs ' + (g.opponent || '') + ' — ' + formatDatePT(g.date); }
+async function openFotosJogo(gameId){
+  const g = userData.games.find(x=> String(x.id) === String(gameId));
+  if(!g) return;
+  fjGame = g; fjList = []; fjFull = {};
+  openSheetRaw(`
+    <h2>📷 Fotos do jogo</h2>
+    <p style="color:var(--muted);font-size:13px;margin-top:-10px;">${escapeHtml(fjJogoTitulo(g))}</p>
+    <button type="button" class="btn btn-primary" id="fjAdd">➕ Adicionar fotos</button>
+    <input type="file" id="fjFile" accept="image/*" multiple style="display:none">
+    <div id="fjBody"><div class="foto-vazio">A carregar as fotos…</div></div>
+    <div class="sheet-actions">
+      <button class="btn-cancel" id="fjClose">Fechar</button>
+      <button class="btn-save" id="fjAll" style="display:none;">⬇️ Descarregar todas</button>
+    </div>`);
+  document.getElementById('fjClose').onclick = closeSheet;
+  const inp = document.getElementById('fjFile');
+  document.getElementById('fjAdd').onclick = ()=> inp.click();
+  inp.onchange = ()=>{ const fs = Array.from(inp.files || []); inp.value = ''; fjEnviar(fs); };
+  document.getElementById('fjAll').onclick = fjDescarregarTodas;
+  const r = await api('fotosJogoList', Object.assign(auth(), {gameId: g.id}));
+  if(!document.getElementById('fjBody')) return;
+  if(!r.ok){ document.getElementById('fjBody').innerHTML = `<div class="foto-vazio">${escapeHtml(fjErro(r.error))}</div>`; return; }
+  fjList = r.fotos || [];
+  fjPintar();
+}
+function fjPintar(extra){
+  const el = document.getElementById('fjBody'); if(!el) return;
+  const all = document.getElementById('fjAll'); if(all) all.style.display = fjList.length ? '' : 'none';
+  if(!fjList.length && !extra){ el.innerHTML = '<div class="foto-vazio">Ainda não há fotos deste jogo.<br>Toque em "Adicionar fotos" para partilhar as suas.</div>'; return; }
+  el.innerHTML = `<div class="foto-grid">${fjList.map((f,i)=>`<button type="button" class="ft" data-i="${i}" aria-label="Foto ${i+1}"><img src="${f.thumb}" alt=""></button>`).join('')}${extra||''}</div>
+    <div class="card-sub" style="text-align:center;">${fjList.length} foto${fjList.length===1?'':'s'} · toque numa foto para a ver e descarregar</div>`;
+  el.querySelectorAll('.ft[data-i]').forEach(b=> b.onclick = ()=> fjAbrir(parseInt(b.dataset.i,10)));
+}
+async function fjEnviar(files){
+  files = files.filter(f=> /^image\//.test(f.type) || /\.(jpe?g|png|heic|webp)$/i.test(f.name));
+  if(!files.length){ showToast('Escolha fotos (JPG ou PNG)', true); return; }
+  let ok = 0;
+  for(let i=0;i<files.length;i++){
+    showToast(`A enviar foto ${i+1} de ${files.length}…`);
+    try{
+      const p = await fotoPreparar(files[i]);
+      const r = await api('fotosJogoAdd', Object.assign(auth(), {gameId: fjGame.id, data: p.data, thumb: p.thumb}));
+      if(!r.ok){ showToast(fjErro(r.error), true); break; }
+      fjList = r.fotos || fjList; ok++; fjPintar();
+    }catch(e){ showToast('Não foi possível ler a foto ' + (i+1), true); }
+  }
+  if(ok) showToast(ok === 1 ? 'Foto adicionada' : ok + ' fotos adicionadas');
+}
+async function fjObter(f){
+  if(fjFull[f.id]) return fjFull[f.id];
+  const r = await api('fotosJogoGet', Object.assign(auth(), {gameId: fjGame.id, id: f.id}));
+  if(!r.ok) throw new Error(r.error || 'server');
+  fjFull[f.id] = r.data; return r.data;
+}
+function fjNomeFicheiro(i){
+  const g = fjGame || {};
+  const op = String(g.opponent || 'jogo').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'');
+  return `Foto_${op}_${g.date || ''}_${i+1}.jpg`;
+}
+function fjDescarregar(data, nome){
+  const bin = atob(data.split(',')[1]), u8 = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) u8[i] = bin.charCodeAt(i);
+  fallbackDownloadBlob(new Blob([u8], {type:'image/jpeg'}), nome);
+}
+async function fjDescarregarTodas(){
+  if(!fjList.length) return;
+  if(fjList.length > 1 && !await confirmBox('Descarregar todas?', `Vão ser descarregadas ${fjList.length} fotos, uma a seguir à outra. Se o telemóvel ou o computador perguntar, permita vários downloads.`, 'Descarregar')) return;
+  for(let i=0;i<fjList.length;i++){
+    try{ showToast(`A descarregar ${i+1} de ${fjList.length}…`); fjDescarregar(await fjObter(fjList[i]), fjNomeFicheiro(i)); }
+    catch(e){ showToast('Falhou a foto ' + (i+1), true); }
+    await new Promise(r=> setTimeout(r, 700));
+  }
+}
+function fjFechar(){ const v = document.getElementById('fjView'); if(v) v.remove(); }
+async function fjAbrir(i){
+  if(i < 0 || i >= fjList.length) return;
+  fjIdx = i;
+  const f = fjList[i];
+  fjFechar();
+  const v = document.createElement('div'); v.id = 'fjView';
+  v.innerHTML = `<div class="fv-img"><img id="fvImg" src="${f.thumb}" alt="" style="filter:blur(2px);opacity:.8;">
+      ${fjList.length>1 ? '<button type="button" class="fv-nav" id="fvPrev" style="left:8px;" aria-label="Anterior">‹</button><button type="button" class="fv-nav" id="fvNext" style="right:8px;" aria-label="Seguinte">›</button>' : ''}</div>
+    <div class="card-sub" style="text-align:center;padding:0 12px 8px;">Foto ${i+1} de ${fjList.length} · ${f.by === 'Pais' ? 'enviada pelos pais' : 'enviada pelo clube'}</div>
+    <div class="fv-bar"><button type="button" class="ghost-btn" id="fvClose" style="justify-content:center;">✕ Fechar</button>
+      ${f.canDel ? '<button type="button" class="ghost-btn" id="fvDel" style="justify-content:center;color:#ff8a80;">🗑️ Apagar</button>' : ''}
+      <button type="button" class="btn btn-primary" id="fvDown" style="flex:1.4;padding:10px 0;">⬇️ Descarregar</button></div>`;
+  document.body.appendChild(v);
+  document.getElementById('fvClose').onclick = fjFechar;
+  const pv = document.getElementById('fvPrev'), nx = document.getElementById('fvNext');
+  if(pv) pv.onclick = ()=> fjAbrir((fjIdx - 1 + fjList.length) % fjList.length);
+  if(nx) nx.onclick = ()=> fjAbrir((fjIdx + 1) % fjList.length);
+  const del = document.getElementById('fvDel');
+  if(del) del.onclick = async ()=>{
+    if(!await confirmBox('Apagar foto?', 'A foto deixa de estar disponível para todos.<br><br>Não é possível desfazer.', 'Sim, apagar', true)) return;
+    const r = await api('fotosJogoDel', Object.assign(auth(), {gameId: fjGame.id, id: f.id}));
+    if(!r.ok){ showToast(fjErro(r.error), true); return; }
+    delete fjFull[f.id]; fjList = r.fotos || []; fjFechar(); fjPintar(); showToast('Foto apagada');
+  };
+  document.getElementById('fvDown').onclick = async ()=>{
+    try{ fjDescarregar(await fjObter(f), fjNomeFicheiro(i)); }catch(e){ showToast('Não foi possível descarregar a foto', true); }
+  };
+  try{
+    const data = await fjObter(f);
+    const im = document.getElementById('fvImg');
+    if(im && fjIdx === i){ im.src = data; im.style.filter = ''; im.style.opacity = ''; }
+  }catch(e){ showToast('Não foi possível abrir a foto', true); }
+}
 const M2_AVISO = 'Tem de ser assinado pelo atleta e pelo Encarregado de Educação (ou representante legal).';
 async function modelo2Whatsapp(){
   const m2 = modelo2Clube(); if(!m2) return;
@@ -5782,7 +5934,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.29-b';
+const APP_VERSAO = 'v2026.12.29-c';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
@@ -6805,11 +6957,13 @@ function renderPaisJogos(wrap){
     corpo = games.length ? `<div class="list">${games.map(g=>{
       const tem = g.scoreUs!=='' && g.scoreUs!=null && g.scoreThem!=='' && g.scoreThem!=null;
       return `<div class="card"><div class="card-title game-title">${gameTitleHtml(g)}</div><div class="card-sub">${formatDatePT(g.date)}${g.place?' · '+escapeHtml(g.place):''}${g.time?' · '+escapeHtml(g.time):''}</div>
-        <div class="card-meta"><span class="tag count-tag">${tem ? escapeHtml(scoreLine(g)) : 'por disputar'}</span></div></div>`; }).join('')}</div>`
+        <div class="card-meta"><span class="tag count-tag">${tem ? escapeHtml(scoreLine(g)) : 'por disputar'}</span></div>
+        <div class="card-actions" style="margin-top:8px;"><button type="button" class="pill-btn pill-open" data-fj="${g.id}" style="flex:1;justify-content:center;">📷 Fotos do jogo</button></div></div>`; }).join('')}</div>`
       : '<div class="empty-state"><div class="big">⚽</div><p>Ainda não há jogos registados.</p></div>';
   }
   wrap.innerHTML = sw + corpo;
   wrap.querySelectorAll('#pjSwitch button').forEach(b=> b.onclick = ()=>{ paisJogosView = b.dataset.v; render(); });
+  wrap.querySelectorAll('[data-fj]').forEach(el=>{ el.onclick = ()=> openFotosJogo(el.dataset.fj); });
 }
 function renderPaisMensal(wrap){
   const p = userData.players[0];
