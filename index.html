@@ -1128,6 +1128,7 @@ const MENU = [
   {id:'comunicacao', icon:'📢', label:'Comunicação', sub:'Comunicados e planos'},
   {id:'definicoes', icon:'⚙️', label:'Definições', sub:'Conta, acessos e avisos', hidden:true},
   {id:'meuFilho', icon:'👤', label:'Ficha do atleta', sub:'Dados, foto e documentos', paisOnly:true},
+  {id:'comunicados', icon:'📢', label:'Comunicados', sub:'Avisos e plano da semana', paisOnly:true},
   {id:'minhaConta', icon:'🔑', label:'A minha conta', sub:'Utilizador e palavra-passe', paisOnly:true}
 ];
 
@@ -5954,7 +5955,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.29-e';
+const APP_VERSAO = 'v2026.12.29-f';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
@@ -6885,7 +6886,7 @@ async function paintTeamCard(){
 /* ===================================================================
    ACESSO PAIS — só veem o seu atleta (o servidor também o garante)
    =================================================================== */
-const PAIS_MENU = ['meuFilho','presencas','jogos','mensalidades','convocados','minhaConta'];
+const PAIS_MENU = ['meuFilho','presencas','jogos','mensalidades','convocados','comunicados','minhaConta'];
 const PAIS_CAMPOS = ['nomeCompleto','birth','sexo','paisNasc','naturalidade','cc','ccVal','nif','passaporte','passVal','titRes','titResVal','habilit',
   'altura','peso','posicao','pe','tamanho','saude','morada','codPostal','localidade','paisRes','telemovel','telefone','email',
   'paiNome','paiTel','paiEmail','maeNome','maeTel','maeEmail','encNome','encTel','encEmail','encMorada','encRel',
@@ -6942,7 +6943,7 @@ function renderPais(subhead, wrap, fab){
   fab.style.display = 'none';
   if(paisForcar && currentTab !== 'minhaConta') currentTab = 'minhaConta';
   if(currentTab === 'meuFilho'){ renderMeuFilho(subhead, wrap, fab); return; }
-  const f = {inicio:renderInicio, presencas:renderPaisPresencas, jogos:renderPaisJogos, mensalidades:renderPaisMensal, convocados:renderPaisConvocados, minhaConta:renderMinhaConta}[currentTab] || renderInicio;
+  const f = {inicio:renderInicio, presencas:renderPaisPresencas, jogos:renderPaisJogos, mensalidades:renderPaisMensal, convocados:renderPaisConvocados, comunicados:renderPaisComunicados, minhaConta:renderMinhaConta}[currentTab] || renderInicio;
   f(wrap);
 }
 function renderMeuFilho(subhead, wrap, fab){
@@ -6975,12 +6976,12 @@ function renderPaisJogos(wrap){
   else if(paisJogosView === 'fotos') corpo = fotosListaHtml();
   else{
     const games = userData.games.slice().sort((a,b)=> String(b.date).localeCompare(String(a.date)));
-    corpo = games.length ? `<div class="list">${games.map(g=>{
+    corpo = games.length ? `<div class="card-sub" style="margin:0 0 10px;">Último jogo disputado</div><div class="list">${games.map(g=>{
       const tem = g.scoreUs!=='' && g.scoreUs!=null && g.scoreThem!=='' && g.scoreThem!=null;
       return `<div class="card"><div class="card-title game-title">${gameTitleHtml(g)}</div><div class="card-sub">${formatDatePT(g.date)}${g.place?' · '+escapeHtml(g.place):''}${g.time?' · '+escapeHtml(g.time):''}</div>
         <div class="card-meta"><span class="tag count-tag">${tem ? escapeHtml(scoreLine(g)) : 'por disputar'}</span></div>
         <div class="card-actions" style="margin-top:8px;"><button type="button" class="pill-btn pill-open" data-fj="${g.id}" style="flex:1;justify-content:center;">📷 Fotos do jogo</button></div></div>`; }).join('')}</div>`
-      : '<div class="empty-state"><div class="big">⚽</div><p>Ainda não há jogos registados.</p></div>';
+      : '<div class="empty-state"><div class="big">⚽</div><p>Ainda não há jogos disputados.</p></div>';
   }
   wrap.innerHTML = sw + corpo;
   wrap.querySelectorAll('#pjSwitch button').forEach(b=> b.onclick = ()=>{ paisJogosView = b.dataset.v; render(); });
@@ -7001,6 +7002,41 @@ function renderPaisConvocados(wrap){
       <div class="card-actions"><button type="button" class="pill-btn pill-open" data-cz="${c.id}">Ver cartaz</button></div></div>`).join('')}</div>`
     : '<div class="empty-state"><div class="big">📣</div><p>Ainda não há convocatórias partilhadas.</p></div>';
   wrap.querySelectorAll('[data-cz]').forEach(b=> b.onclick = ()=> abrirCartazPais(b.dataset.cz));
+}
+/* Comunicados (os 3 últimos) e plano semanal (da semana atual) — só ver e guardar a imagem */
+async function abrirImagemPais(titulo, nomeFicheiro, fazCanvas){
+  openSheetRaw(`<h2>${escapeHtml(titulo)}</h2><canvas id="pvCanvas" style="width:100%;height:auto;border-radius:12px;"></canvas>
+    <div class="sheet-actions"><button class="btn-cancel" id="pvClose">Fechar</button><button class="btn-save" id="pvSave">Guardar imagem</button></div>`);
+  document.getElementById('pvClose').onclick = closeSheet;
+  const cv = await fazCanvas();
+  const alvo = document.getElementById('pvCanvas');
+  if(!alvo) return;
+  alvo.width = cv.width; alvo.height = cv.height; alvo.getContext('2d').drawImage(cv, 0, 0);
+  document.getElementById('pvSave').onclick = ()=> alvo.toBlob(async b=>{
+    if(!b) return;
+    const file = (typeof File !== 'undefined') ? new File([b], nomeFicheiro, {type:'image/png'}) : null;
+    if(file && navigator.canShare && navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file]}); }catch(e){} }
+    else fallbackDownloadBlob(b, nomeFicheiro);
+  });
+}
+function renderPaisComunicados(wrap){
+  const st = userData.settings || {};
+  const pl = (st.planosSemanais || [])[0];
+  const coms = (st.comunicados || []).slice(0, 3);
+  wrap.innerHTML = `<div class="card-sub" style="margin:0 0 8px;">🗓️ Plano da semana</div>
+    ${pl ? `<div class="card"><div class="card-row"><div class="card-body"><div class="card-title">🗓️ ${dm(pl.from)} a ${dm(pl.to)}</div>
+        <div class="card-sub">${(pl.items||[]).filter(i=>i.kind!=='jogo' && i.kind!=='outra').length} treino(s) · ${(pl.items||[]).filter(i=>i.kind==='jogo').length} jogo(s)</div></div></div>
+        <div class="card-actions"><button type="button" class="pill-btn pill-open" data-pl="1">Ver plano</button></div></div>`
+      : '<div class="empty-state" style="padding:18px 8px;"><p>Ainda não há plano para esta semana.</p></div>'}
+    <div class="card-sub" style="margin:16px 0 8px;">📄 Últimos comunicados</div>
+    ${coms.length ? `<div class="list">${coms.map(c=>`<div class="card"><div class="card-row"><div class="card-body">
+        <div class="card-title">${escapeHtml(c.title || 'Sem assunto')}</div><div class="card-sub">${formatDatePT(c.date)}</div>
+        <div class="card-sub" style="margin-top:6px;">${escapeHtml((c.body||'').replace(/\s+/g,' ').slice(0,110))}${(c.body||'').length>110?'…':''}</div></div></div>
+        <div class="card-actions"><button type="button" class="pill-btn pill-open" data-co="${c.id}">Ver comunicado</button></div></div>`).join('')}</div>`
+      : '<div class="empty-state" style="padding:18px 8px;"><p>Ainda não há comunicados.</p></div>'}`;
+  const b1 = wrap.querySelector('[data-pl]');
+  if(b1) b1.onclick = ()=> abrirImagemPais('Plano da semana', 'Plano_semanal.png', ()=> planPosterCanvas(pl));
+  wrap.querySelectorAll('[data-co]').forEach(b=> b.onclick = ()=>{ const c = coms.find(x=>x.id===b.dataset.co); if(c) abrirImagemPais('Comunicado', comFileName(c), ()=> comPosterCanvas(c)); });
 }
 async function abrirCartazPais(id){
   const c = userData.convocatorias.find(x=>x.id === id);
