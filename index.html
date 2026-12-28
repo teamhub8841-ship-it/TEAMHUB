@@ -335,7 +335,8 @@ main{flex:1;padding:0 20px 130px 20px;max-width:560px;width:100%;margin:0 auto;}
 .plan-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 .plan-two > div{min-width:0;}
 .seg-switch{display:flex;gap:6px;background:var(--bg-0);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:4px;margin:0 0 14px 0;}
-.seg-switch button{flex:1;border:0;background:transparent;color:var(--muted);font-family:inherit;font-weight:700;font-size:14px;padding:11px 8px;border-radius:11px;cursor:pointer;}
+.seg-switch{overflow-x:auto;}
+.seg-switch button{flex:1 0 auto;white-space:nowrap;border:0;background:transparent;color:var(--muted);font-family:inherit;font-weight:700;font-size:14px;padding:11px 8px;border-radius:11px;cursor:pointer;}
 .seg-switch button.on{background:var(--gold);color:#1b1500;}
 #jogosSwitch{display:grid;grid-template-columns:1fr 1fr;}
 @media(min-width:700px){#jogosSwitch{grid-template-columns:repeat(3,1fr);}}
@@ -4079,9 +4080,21 @@ function jogosSwitchHtml(){
     <button type="button" data-v="lista" class="${jogosView==='lista'?'on':''}">⚽ Jogos · ${escapeHtml(clube().curto)}</button>
     <button type="button" data-v="calendario" class="${jogosView==='calendario'?'on':''}">📅 Calendário</button>
     <button type="button" data-v="golos" class="${jogosView==='golos'?'on':''}">🥅 Golos marcados</button>
+    <button type="button" data-v="fotos" class="${jogosView==='fotos'?'on':''}">📷 Fotos</button>
   </div>`;
 }
+/* Separador Fotos: lista dos jogos, para abrir as fotos de cada um (pais e staff) */
+function fotosListaHtml(){
+  const games = userData.games.slice().sort((a,b)=> String(b.date).localeCompare(String(a.date)));
+  if(!games.length) return '<div class="empty-state"><div class="big">📷</div><p>Ainda não há jogos registados.<br>As fotos ficam ligadas a cada jogo.</p></div>';
+  const hoje = todayISO(), ultimo = games.find(g=> String(g.date) <= hoje);
+  return `<div class="card-sub" style="margin:0 0 10px;">Escolhe um jogo para ver, adicionar e descarregar fotos.</div>
+    <div class="list">${games.map(g=>`<div class="card"><div class="card-row"><div class="card-body"><div class="card-title game-title">${gameTitleHtml(g)}</div>
+      <div class="card-sub">${formatDatePT(g.date)}${g === ultimo ? ' · <b style="color:var(--gold);">Último jogo</b>' : ''}${String(g.date) > hoje ? ' · por disputar' : ''}</div></div>
+      <button type="button" class="pill-btn pill-open" data-fj="${g.id}">📷 Fotos</button></div></div>`).join('')}</div>`;
+}
 function wireJogosSwitch(){
+  document.querySelectorAll('[data-fj]').forEach(el=>{ el.onclick = ()=> openFotosJogo(el.dataset.fj); });
   document.querySelectorAll('#jogosSwitch button').forEach(b=> b.onclick = ()=>{ jogosView = b.dataset.v; render(); });
 }
 /* Calendário da competição (por escalão e época). Cada jogo: {j:jornada, d:'AAAA-MM-DD', h:'HH:MM', c:casa, f:fora, r:'1-2' (opcional)} */
@@ -4137,6 +4150,12 @@ function renderJogos(subhead, wrap, fab){
     wireJogosSwitch();
     const px = document.querySelector('.cal-j[data-prox]');
     if(px) setTimeout(()=> window.scrollTo(0, Math.max(0, px.getBoundingClientRect().top + window.scrollY - 150)), 50);
+    return;
+  }
+  if(jogosView==='fotos'){
+    fab.style.display = 'none';
+    wrap.innerHTML = jogosSwitchHtml() + fotosListaHtml();
+    wireJogosSwitch();
     return;
   }
   if(jogosView==='golos'){
@@ -5935,7 +5954,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.29-d';
+const APP_VERSAO = 'v2026.12.29-e';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
@@ -6950,9 +6969,10 @@ function renderPaisPresencas(wrap){
   document.getElementById('ppSel').onchange = e=>{ paisPresSeason = e.target.value; renderPaisPresencas(wrap); };
 }
 function renderPaisJogos(wrap){
-  const sw = `<div class="seg-switch" id="pjSwitch"><button type="button" data-v="jogos" class="${paisJogosView==='jogos'?'on':''}">⚽ Jogos</button><button type="button" data-v="cal" class="${paisJogosView==='cal'?'on':''}">📅 Calendário</button></div>`;
+  const sw = `<div class="seg-switch" id="pjSwitch"><button type="button" data-v="jogos" class="${paisJogosView==='jogos'?'on':''}">⚽ Jogos</button><button type="button" data-v="cal" class="${paisJogosView==='cal'?'on':''}">📅 Calendário</button><button type="button" data-v="fotos" class="${paisJogosView==='fotos'?'on':''}">📷 Fotos</button></div>`;
   let corpo;
   if(paisJogosView === 'cal') corpo = calendarioHtml();
+  else if(paisJogosView === 'fotos') corpo = fotosListaHtml();
   else{
     const games = userData.games.slice().sort((a,b)=> String(b.date).localeCompare(String(a.date)));
     corpo = games.length ? `<div class="list">${games.map(g=>{
