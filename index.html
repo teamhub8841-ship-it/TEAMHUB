@@ -3455,13 +3455,18 @@ function obsDoAtleta(pid, season){
     const d = a.data || '';
     if(r && r.obs && (season==='todas' || !d || seasonOf(d)===season)) out.push({date:d, tipo:'Atividade: '+(a.nome||''), texto:r.obs});
   });
+  /* notas escritas na ficha do atleta (Plantel › Notas) — Treinador e Diretor */
+  const pl = userData.players.find(x=>x.id===pid);
+  ((pl && pl.notas) || []).forEach(n=>{
+    if(n && n.text && (season==='todas' || !n.date || seasonOf(n.date)===season)) out.push({date:n.date||'', tipo:'Nota · '+(n.cat||'Nota')+(n.by?' · '+n.by:''), texto:n.text});
+  });
   return out.sort((x,y)=> String(x.date).localeCompare(String(y.date)));
 }
 function obsRelData(season){
   return sortedPlayers().map(p=>({p, list:obsDoAtleta(p.id, season)})).filter(r=>r.list.length);
 }
 function renderRelObs(wrap){
-  const seasons = Array.from(new Set(userData.trainings.map(t=>seasonOf(t.date)).concat([getEpoca()]).filter(Boolean))).sort().reverse();
+  const seasons = Array.from(new Set(userData.trainings.map(t=>seasonOf(t.date)).concat(userData.players.reduce((a,p)=>a.concat((p.notas||[]).filter(n=>n.date).map(n=>seasonOf(n.date))),[]), [getEpoca()]).filter(Boolean))).sort().reverse();
   if(!relObsSeason || (relObsSeason!=='todas' && !seasons.includes(relObsSeason))) relObsSeason = getEpoca();
   if(relObsAtleta!=='todos' && !userData.players.some(p=>p.id===relObsAtleta)) relObsAtleta = 'todos';
   const rowsAll = obsRelData(relObsSeason);
@@ -3485,7 +3490,7 @@ function renderRelObs(wrap){
         <div class="card-title">${escapeHtml(r.p.name)} <span style="color:var(--muted);font-weight:600;font-size:12.5px;">· ${r.list.length}</span></div>
         ${r.list.map(o=>`<div style="padding:8px 0;border-top:1px solid rgba(255,255,255,0.06);font-size:14px;line-height:1.45;">
           <div style="color:var(--muted);font-size:12px;font-weight:700;">${o.date?formatDatePT(o.date):'—'} · ${escapeHtml(o.tipo)}</div>${escapeHtml(o.texto)}</div>`).join('')}
-      </div>`).join('') : `<div class="empty-state"><div class="big">📝</div><p>${relObsAtleta==='todos'?'Ainda não há observações nesta época.':'Este atleta não tem observações nesta época.'}<br>Escreva-as em Presenças (botão 📝) ao lado de cada atleta.</p></div>`}`;
+      </div>`).join('') : `<div class="empty-state"><div class="big">📝</div><p>${relObsAtleta==='todos'?'Ainda não há observações nesta época.':'Este atleta não tem observações nesta época.'}<br>Escreva-as em Presenças (botão 📝) ou na ficha do atleta, em Notas.</p></div>`}`;
   document.getElementById('relBack').onclick = ()=>{ relView = 'menu'; render(); };
   document.getElementById('relObsSel').onchange = e=>{ relObsSeason = e.target.value; render(); };
   document.getElementById('relObsAt').onchange = e=>{ relObsAtleta = e.target.value; render(); };
@@ -3498,7 +3503,7 @@ function renderRelObs(wrap){
     document.getElementById('relObsWhats').onclick = ()=> shareOrEmailPDF(buildObsPDF(rows, relObsSeason), fn);
     document.getElementById('relObsView').onclick = ()=>{
       const total = rows.reduce((n,r)=>n+r.list.length,0);
-      const body = rows.map(r=>`<div style="margin:0 0 12px;"><div style="font-weight:800;font-size:14px;border-bottom:2px solid #111;padding-bottom:2px;">${escapeHtml(r.p.name)}</div>${r.list.map(o=>`<div style="display:flex;gap:10px;padding:4px 0;border-bottom:1px solid #e5e5e5;font-size:13px;"><div style="flex:0 0 78px;color:#555;">${o.date?formatDatePT(o.date):'—'}</div><div style="flex:1;">${escapeHtml(o.texto)}</div></div>`).join('')}</div>`).join('');
+      const body = rows.map(r=>`<div style="margin:0 0 12px;"><div style="font-weight:800;font-size:14px;border-bottom:2px solid #111;padding-bottom:2px;">${escapeHtml(r.p.name)}</div>${r.list.map(o=>`<div style="display:flex;gap:10px;padding:4px 0;border-bottom:1px solid #e5e5e5;font-size:13px;"><div style="flex:0 0 78px;color:#555;">${o.date?formatDatePT(o.date):'—'}</div><div style="flex:1;">${/^Treino$/.test(o.tipo)?'':'<b>'+escapeHtml(o.tipo)+':</b> '}${escapeHtml(o.texto)}</div></div>`).join('')}</div>`).join('');
       openDocView(`${escapeHtml(currentUser.escalao)} — Observações por atleta`,
         `${relObsSeason==='todas'?'Todas as épocas':'Época '+escapeHtml(relObsSeason)} · ${total} observaç${total===1?'ão':'ões'}`,
         body,
@@ -3524,7 +3529,7 @@ function buildObsPDF(rows, season){
     doc.setFont(undefined,'bold'); doc.setFontSize(12); doc.text(r.p.name, 14, y); y += 6;
     doc.setFont(undefined,'normal'); doc.setFontSize(10);
     r.list.forEach(o=>{
-      const ls = doc.splitTextToSize(o.texto, 130);
+      const ls = doc.splitTextToSize((/^(Treino)$/.test(o.tipo) ? '' : o.tipo + ': ') + o.texto, 130);
       if(y + 6*ls.length > 285){ doc.addPage(); y = 20; }
       doc.text((o.date?formatDatePT(o.date):'—'), 16, y);
       doc.text(ls, 46, y);
@@ -5955,7 +5960,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.29-f';
+const APP_VERSAO = 'v2026.12.29-g';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
