@@ -2266,8 +2266,8 @@ function pjText(pl){
   if(pl.local) t += `📍 Local: ${pl.local}\n`;
   if(pjMapsLink(pl)) t += `${pjMapsLink(pl)}\n`;
   t += `\n`;
-  if(pl.hora) t += `⏰ Hora do jogo: ${fmtHora(pl.hora)}\n\n`;
   if(pl.conc) t += `🚨Concentração:\n🕐${fmtHora(pl.conc)}\n\n`;
+  if(pl.hora) t += `⏰ Hora do jogo: ${fmtHora(pl.hora)}\n\n`;
   t += pjCorpo(pl);
   return t.trim();
 }
@@ -2548,8 +2548,8 @@ function openPJEditor(id){
     </div>
     <div class="card-sub" style="margin-top:6px;">No Google Maps carrega em Partilhar → Copiar link e cola-o acima.</div>
     <div class="plan-two">
-      <div><div class="field-label">Hora do jogo</div><input type="time" id="pjHora" value="${escapeHtml(pl.hora)}"></div>
       <div><div class="field-label">Hora da concentração</div><input type="time" id="pjConc" value="${escapeHtml(pl.conc)}"></div>
+      <div><div class="field-label">Hora do jogo</div><input type="time" id="pjHora" value="${escapeHtml(pl.hora)}"></div>
     </div>
     <div class="field-label">Restante texto</div>
     <textarea id="pjBody" class="com-text" style="min-height:300px;">${escapeHtml(pl.body)}</textarea>
@@ -5782,7 +5782,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.29-a';
+const APP_VERSAO = 'v2026.12.29-b';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
