@@ -6083,7 +6083,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.29-p';
+const APP_VERSAO = 'v2026.12.29-q';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
@@ -6901,7 +6901,7 @@ function paintAdminCard(){
     <div class="card-sub">O painel tranca-se sozinho ao fim de 5 minutos.</div>
     <div class="field-label">Hoje</div>${hojeHtml}
     <div class="field-label" style="margin-top:18px;">Últimos 30 dias</div>${diasHtml}
-    <div style="margin-top:18px;">${permMatrizHtml()}</div>
+    <div style="margin-top:18px;">${permMatrizHtml()}${paisMenuHtml()}</div>
     <div class="field-label" style="margin-top:18px;">Pessoas e palavras-passe</div>${pessoasHtml}
     <div class="field-label" style="margin-top:18px;">Últimas alterações (quem apagou ou alterou)</div>${changesHtml}
     <div class="field-label" style="margin-top:18px;">Clube (nome e logo)</div>
@@ -6994,7 +6994,7 @@ async function paintTeamCard(){
     <div class="card-title">👥 Acessos da equipa</div>
     <div class="card-sub" style="line-height:1.55;">Cria um utilizador e palavra-passe para cada pessoa e escolhe o perfil. O <b>Diretor</b> edita tudo. O <b>Treinador</b> edita plantel, treinos, jogos e convocatórias, mas em Pagamentos e Comunicação só consulta.</div>
     <div style="margin-top:8px;">
-      ${permMatrizHtml()}
+      ${permMatrizHtml()}${paisMenuHtml()}
       ${r.members.length === 0 ? '<div class="bday-line">Ainda não criaste nenhum acesso adicional.</div>' : r.members.map(m=>`
         <div class="member-row">
           <div style="flex:1;min-width:0;"><div class="mname">${escapeHtml(m.username)}<span class="perfil-tag${m.perfil==='treinador'?' tr':''}">${m.perfil==='treinador'?'Treinador':'Diretor'}</span></div><div class="memail">${escapeHtml(m.email)}</div></div>
@@ -7469,6 +7469,22 @@ const PERM_LINHAS = [
   ['Criar acessos de Treinador e Diretor',0,1,0,'Só a conta principal'],
   ['Criar acessos dos pais',0,2,0,'Conta principal e Diretores']
 ];
+const PAIS_VER = [
+  ['👤 O meu filho', ['Ficha do filho: dados pessoais, contactos, saúde, documentos e foto','Não vê: n.º de licença nem notas internas']],
+  ['📋 Presenças', ['Só as presenças do filho nos treinos, por época','Não vê as dos outros atletas']],
+  ['⚽ Jogos', ['Só o último jogo disputado (resultado e dados do jogo)','Não vê o calendário completo nem os outros jogos']],
+  ['💶 Mensalidades', ['Só as do filho, em consulta (pago / por pagar)','Não pode registar nem apagar pagamentos']],
+  ['📣 Convocados', ['Só a última convocatória partilhada, com o cartaz','Só aparece depois de a partilhares (ou 3 min após guardar)']],
+  ['📄 Comunicados', ['Os 3 últimos comunicados','O plano semanal da semana em curso','O plano de jogo do próximo jogo']],
+  ['🔑 A minha conta', ['Mudar utilizador e palavra-passe','Ligar ou desligar os avisos no telemóvel']],
+  ['🚫 Sem acesso', ['Plantel e dados dos outros atletas','Relatórios, Definições, Fotos da equipa e criação de acessos']]
+];
+function paisMenuHtml(){
+  return `<details class="pm-box"><summary style="cursor:pointer;font-weight:600;">👪 O que cada pai/mãe vê, menu a menu</summary>
+    <div class="card-sub" style="margin:8px 0;line-height:1.5;">Todos os pais veem o mesmo, mas só com os dados do <b>seu</b> filho.</div>
+    ${PAIS_VER.map(m=>`<div style="margin:10px 0 0;"><b>${m[0]}</b><ul style="margin:4px 0 0 18px;padding:0;line-height:1.5;font-size:13px;">${m[1].map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join('')}
+  </details>`;
+}
 function permMatrizHtml(){
   const dot = (c,n)=> `<span class="pm-dot ${n===2?'f':n===1?'h':'e'}" style="--c:${c}"></span>`;
   return `<div class="pm-box"><div class="field-label" style="margin-top:0;">Quem acede a quê</div>
