@@ -1255,6 +1255,31 @@ async function iconeInstalacao(){
     if(!l){ l = document.createElement('link'); l.rel = rel; if(sizes) l.sizes = sizes; document.head.appendChild(l); }
     l.href = href;
   };
+  if(clubeEhUdb()){
+    setLink('apple-touch-icon', 'apple-touch-icon-udb.png');
+    setLink('icon', 'icon-udb-192.png', '192x192');
+    const lm0 = document.querySelector('link[rel="manifest"]'); if(lm0) lm0.href = 'manifest-udb.json';
+    window.__iconesTodos = {u512, uMask, u192, u180};
+    return;
+  }
+  /* outro clube: os ícones ficam guardados no servidor (R2) e o manifesto é um endereço real — é isso que o Android precisa para instalar com o escudo */
+  try{
+    const ja = localStorage.getItem('udb_icone_up') === key + '|' + (currentUser.owner || currentUser.username);
+    const pedido = Object.assign(auth(), (!ehPais() && !ja) ? {icons:{u192, u512, uMask, u180}} : {});
+    const sv = await api('iconeClube', pedido);
+    if(sv && sv.ok){
+      if(pedido.icons) try{ localStorage.setItem('udb_icone_up', key + '|' + (currentUser.owner || currentUser.username)); }catch(e){}
+      if(sv.existe){
+        const v = String(key).replace(/[^A-Za-z0-9]/g, '').slice(0, 12) || '1';
+        const b = sv.base + '/icones/' + sv.slug + '/';
+        setLink('apple-touch-icon', b + 'icon-180.png?v=' + v);
+        setLink('icon', b + 'icon-192.png?v=' + v, '192x192');
+        const lm1 = document.querySelector('link[rel="manifest"]');
+        if(lm1){ lm1.setAttribute('crossorigin', 'anonymous'); lm1.href = sv.base + '/manifest/' + sv.slug + '.json?o=' + encodeURIComponent(location.origin) + '&v=' + v; }
+        window.__iconeInstalacao = u512; return;
+      }
+    }
+  }catch(e){}
   setLink('apple-touch-icon', u180);
   setLink('icon', u192, '192x192');
   if(!_manifBase){ try{ _manifBase = await (await fetch('manifest.json', {cache:'no-cache'})).json(); }catch(e){ _manifBase = null; } }
@@ -1265,7 +1290,7 @@ async function iconeInstalacao(){
     const url = URL.createObjectURL(new Blob([JSON.stringify(m)], {type:'application/manifest+json'}));
     const lm = document.querySelector('link[rel="manifest"]'); if(lm) lm.href = url;
   }
-  window.__iconeInstalacao = u512;
+  window.__iconeInstalacao = u512; window.__iconesTodos = {u512, uMask, u192, u180};
 }
 /* logo do clube: máx. 360 px, mantém a transparência */
 function imageToCrest(file){
@@ -6048,7 +6073,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.29-k';
+const APP_VERSAO = 'v2026.12.29-m';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
