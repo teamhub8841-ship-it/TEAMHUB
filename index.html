@@ -455,6 +455,9 @@ input[type=time]:focus{outline:none;border-color:var(--gold);}
   .home-logo-side{display:block;position:absolute;top:0;left:calc(100% + 40px);height:356px;width:auto;max-width:calc((100vw - 560px)/2 - 70px);object-fit:contain;object-position:left top;opacity:.95;filter:drop-shadow(0 14px 30px rgba(0,0,0,0.5));pointer-events:none;}
 }
 .menu-btn:active{transform:scale(0.985);border-color:rgba(92,192,224,0.55);}
+.novo-pill{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;background:#ef4444;color:#fff;font-size:11px;font-weight:800;letter-spacing:.6px;vertical-align:middle;animation:novoPulse 1.6s ease-in-out infinite;}
+@keyframes novoPulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.55);}50%{box-shadow:0 0 0 7px rgba(239,68,68,0);}}
+.novo-banner{margin:0 0 12px;padding:12px 14px;border-radius:16px;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4);font-size:14.5px;line-height:1.5;}
 .menu-btn .mi{font-size:32px;width:54px;height:54px;display:flex;align-items:center;justify-content:center;border-radius:16px;background:rgba(92,192,224,0.12);flex-shrink:0;}
 .menu-btn .mt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;}
 .menu-btn .mt b{font-size:21px;font-weight:800;letter-spacing:.2px;}
@@ -1237,14 +1240,17 @@ function imageToCrest(file){
 
 function renderInicio(wrap){
   const crest = document.querySelector('#screenApp header .crest');
-  wrap.innerHTML = `
+  const nov = novidadesPendentes();
+  const nomesNov = [nov.convocados?'a convocatória':'', nov.comunicados?'comunicados / plano da semana':''].filter(Boolean);
+  novidadesBadge();
+  wrap.innerHTML = (nomesNov.length ? `<div class="novo-banner">🔔 <b>Há novidades:</b> ${nomesNov.join(' e ')}.</div>` : '') + `
     <div class="home-blank"><img class="home-logo" src="${crest ? crest.src : ''}" alt="${escapeHtml(clube().nome)}"></div>
     <div class="home-wrap">
     <img class="home-logo-side" src="${crest ? crest.src : ''}" alt="">
     <nav class="big-menu" id="bigMenu">${menuVisivel().map(m=>`
       <button type="button" class="menu-btn" data-tab="${m.id}">
         <span class="mi">${m.icon}</span>
-        <span class="mt"><b>${m.label}</b><small>${m.sub}</small></span>
+        <span class="mt"><b>${m.label}${nov[m.id]?'<span class="novo-pill">NOVO</span>':''}</b><small>${m.sub}</small></span>
         <span class="mc">›</span>
       </button>`).join('')}
     </nav>
@@ -5960,7 +5966,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.29-g';
+const APP_VERSAO = 'v2026.12.29-h';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
@@ -6898,6 +6904,41 @@ const PAIS_CAMPOS = ['nomeCompleto','birth','sexo','paisNasc','naturalidade','cc
   'repQual','repNome','repEmail','repTel','repDoc','repDocVal','repTitular','exameValidade'];
 let paisForcar = false, paisJogosView = 'jogos', paisPresSeason = '';
 function ehPais(){ return !!currentUser && !isAdminSession && currentUser.perfil === 'pais'; }
+/* ---------- "Novo": avisos dentro da app para os pais ---------- */
+function novidadesAssinaturas(){
+  const st = (userData && userData.settings) || {};
+  const out = {};
+  const c = (typeof convSorted === 'function' ? convSorted() : []).filter(x=> x.sharedAt || x.nomes)[0];
+  out.convocados = c ? [c.id, c.sharedAt||0, c.updatedAt||0].join('|') : '';
+  const pl = (st.planosSemanais || [])[0];
+  const coms = (st.comunicados || []).slice(0, 3);
+  out.comunicados = (pl ? ['p', pl.id||'', pl.from||'', pl.to||'', (pl.items||[]).length, pl.ts||pl.updatedAt||pl.createdAt||0].join('|') : '') + '#' + coms.map(x=> x.id).join(',');
+  return out;
+}
+function novidadesChave(){ return 'udb_visto_' + String(currentUser && currentUser.username || ''); }
+function novidadesLer(){ try{ return JSON.parse(localStorage.getItem(novidadesChave()) || 'null'); }catch(e){ return null; } }
+function novidadesGravar(o){ try{ localStorage.setItem(novidadesChave(), JSON.stringify(o)); }catch(e){} }
+/* devolve {convocados:true, comunicados:true} para o que ainda não foi visto */
+function novidadesPendentes(){
+  if(!ehPais() || !userData) return {};
+  const atual = novidadesAssinaturas(), visto = novidadesLer();
+  if(!visto){ novidadesGravar(atual); return {};   /* primeira vez neste telemóvel: nada é "novo" */ }
+  const o = {};
+  Object.keys(atual).forEach(k=>{ if(atual[k] && atual[k] !== visto[k]) o[k] = true; });
+  return o;
+}
+function novidadesVisto(tab){
+  if(!ehPais() || !userData) return;
+  const atual = novidadesAssinaturas(), visto = novidadesLer() || {};
+  visto[tab] = atual[tab]; novidadesGravar(visto);
+  novidadesBadge();
+}
+function novidadesBadge(){
+  try{
+    const n = Object.keys(novidadesPendentes()).length;
+    if(navigator.setAppBadge){ if(n) navigator.setAppBadge(n); else navigator.clearAppBadge && navigator.clearAppBadge(); }
+  }catch(e){}
+}
 function menuVisivel(){
   if(ehPais()) return PAIS_MENU.map(id=> MENU.find(m=>m.id===id)).filter(Boolean);
   return MENU.filter(m=> !m.hidden && !m.paisOnly);
@@ -7000,6 +7041,7 @@ function renderPaisMensal(wrap){
     return `<div class="card"><div class="card-title">${escapeHtml(p ? p.name : '')}</div><div class="card-sub">Mensalidade ${MESES_ABR[parseInt(k.slice(5,7),10)-1]||''}/${k.slice(2,4)} · ${Number(m.amount).toFixed(2)} €</div></div>`; }).join('')}</div>` : '');
 }
 function renderPaisConvocados(wrap){
+  novidadesVisto('convocados');
   const list = convSorted().filter(c=> c.sharedAt || c.nomes).slice(0, 1);   // só a última
   wrap.innerHTML = list.length ? `<div class="list">${list.map(c=>`<div class="card"><div class="card-row"><div class="card-body">
       <div class="card-title">${c.escalao ? escapeHtml(c.escalao) : ''} · ${c.date ? formatDatePT(c.date) : 'Sem data'}</div>
@@ -7025,6 +7067,7 @@ async function abrirImagemPais(titulo, nomeFicheiro, fazCanvas){
   });
 }
 function renderPaisComunicados(wrap){
+  novidadesVisto('comunicados');
   const st = userData.settings || {};
   const pl = (st.planosSemanais || [])[0];
   const coms = (st.comunicados || []).slice(0, 3);
