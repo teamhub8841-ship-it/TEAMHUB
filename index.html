@@ -5961,7 +5961,10 @@ async function fjEnviar(files){
       fjList = r.fotos || fjList; ok++; fjPintar();
     }catch(e){ showToast('Não foi possível ler a foto ' + (i+1), true); }
   }
-  if(ok) showToast(ok === 1 ? 'Foto adicionada' : ok + ' fotos adicionadas');
+  if(ok){
+    showToast(ok === 1 ? 'Foto adicionada' : ok + ' fotos adicionadas');
+    pushAvisar('fotos', 'Jogo com ' + (fjGame.opponent || '') + (fjGame.date ? ' · ' + formatDatePT(fjGame.date) : ''), fjGame.id);
+  }
 }
 async function fjObter(f){
   if(fjFull[f.id]) return fjFull[f.id];
@@ -6080,7 +6083,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.29-t';
+const APP_VERSAO = 'v2026.12.29-v';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
@@ -7083,7 +7086,8 @@ async function pushDesativar(){
 /* a equipa técnica avisa os outros aparelhos (em silêncio, sem atrasar nada) */
 function pushAvisar(tipo, detalhe, ref){
   try{
-    if(!currentUser || ehPais() || !session) return;
+    if(!currentUser || !session) return;
+    if(ehPais() && tipo !== 'fotos') return;       // os pais só podem avisar de fotos novas
     fetch(BACKEND_URL, {method:'POST', body: JSON.stringify(Object.assign({action:'pushNotify', tipo, detalhe: detalhe||'', ref: ref||''}, auth()))}).catch(()=>{});
   }catch(e){}
 }
@@ -7469,7 +7473,7 @@ const PERM_LINHAS = [
 const PAIS_VER = [
   ['👤 O meu filho', ['Ficha do filho: dados pessoais, contactos, saúde, documentos e foto','Não vê: n.º de licença nem notas internas']],
   ['📋 Presenças', ['Só as presenças do filho nos treinos, por época','Não vê as dos outros atletas']],
-  ['⚽ Jogos', ['Só o último jogo disputado (resultado e dados do jogo)','Não vê o calendário completo nem os outros jogos']],
+  ['⚽ Jogos', ['Só o último jogo disputado (resultado e dados do jogo)','Não vê o calendário completo nem os outros jogos','Recebe aviso no telemóvel quando são acrescentadas fotos a um jogo']],
   ['💶 Mensalidades', ['Só as do filho, em consulta (pago / por pagar)','Não pode registar nem apagar pagamentos']],
   ['📣 Convocados', ['Só a última convocatória partilhada, com o cartaz','Só aparece quando carregares em "Enviar convocatória", e é nesse momento que os pais recebem o aviso no telemóvel']],
   ['📄 Comunicados', ['Os 3 últimos comunicados','O plano semanal da semana em curso','O plano de jogo do próximo jogo']],
