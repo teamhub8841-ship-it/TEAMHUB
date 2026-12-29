@@ -5002,7 +5002,7 @@ const ESCALOES = ['Sub-6','Sub-7','Sub-8','Sub-9','Sub-10','Sub-11','Sub-12','Su
 
 function newConvObject(){
   const now = Date.now();
-  return {id: uid(), escalao: currentUser ? currentUser.escalao : '', opponent:'', date:'', place:'', meet:'', time:'', captain:'', vice:'', called:{}, createdAt: now, updatedAt: now, sharedAt: 0, autoPub: true};
+  return {id: uid(), escalao: currentUser ? currentUser.escalao : '', opponent:'', date:'', place:'', meet:'', time:'', captain:'', vice:'', called:{}, createdAt: now, updatedAt: now, sharedAt: 0, autoPub: false};
 }
 function normalizeConv(c){
   if(!c.called || typeof c.called !== 'object') c.called = {};
@@ -5404,7 +5404,7 @@ function renderConvList(wrap){
       const mostrar = !c.sharedAt;
       c.sharedAt = mostrar ? Date.now() : 0; c.updatedAt = Date.now(); c.autoPub = mostrar;
       render();
-      try{ await saveUserData(); showToast(mostrar ? 'Os pais já podem ver esta convocatória' : 'Convocatória retirada da vista dos pais'); if(mostrar) pushAvisar('convocatoria', c.date ? 'Jogo de ' + formatDatePT(c.date) : '', c.id); }
+      try{ await saveUserData(); showToast(mostrar ? 'Os pais já podem ver esta convocatória' : 'Convocatória retirada da vista dos pais'); }
       catch(e){ showToast('Falha ao guardar — verifica a ligação', true); }
     };
   });
@@ -5423,13 +5423,11 @@ async function convAutoPublicar(){
     pend.forEach(c=>{ c.sharedAt = agora; c.updatedAt = agora; });
     await saveUserData();
     showToast('📣 Convocatória disponível para os pais');
-    pend.forEach(c=> pushAvisar('convocatoria', c.date ? 'Jogo de ' + formatDatePT(c.date) : '', c.id));
     if(currentTab === 'convocados' && !convEditId) render();
     else setConvStatus('✓ Enviada aos pais');
   }catch(e){ pend.forEach(c=>{ c.sharedAt = 0; }); }
   convAutoBusy = false;
 }
-setInterval(convAutoPublicar, 20000);
 
 /* nova convocatória (em branco) ou duplicada (mesmos convocados e cargos, sem dia nem horas) */
 async function createConv(base){
@@ -5475,7 +5473,6 @@ function renderConvEditor(wrap, c){
       <button type="button" class="ghost-btn" id="cvBack">← Convocatórias</button>
       ${c.sharedAt ? '<span class="tag paid">Partilhada</span>' : '<span class="tag unpaid">Por partilhar</span>'}
     </div>
-    ${(!c.sharedAt && c.autoPub) ? '<div class="card-sub" style="margin:-4px 0 10px;">⏱️ Os pais recebem esta convocatória sozinhos, <b>3 minutos depois da última alteração</b> (precisa de dia do jogo e de convocados). Para não enviar, volta à lista e toca em "Mostrar aos pais" só quando quiseres.</div>' : ''}
 
     <div class="card conv-block" style="margin-top:0;">
       <div class="card-title">Dados do jogo</div>
@@ -5530,7 +5527,7 @@ function renderConvEditor(wrap, c){
     <div class="card conv-block poster-wrap">
       <div class="card-title">Cartaz</div>
       <canvas id="posterCanvas" width="${POSTER_W}" height="${POSTER_H}"></canvas>
-      <button type="button" class="btn btn-primary" id="cvShare">Partilhar cartaz</button>
+      <button type="button" class="btn btn-primary" id="cvShare">Enviar convocatória</button>
       <div class="conv-status" id="cvStatus"></div>
     </div>
 
@@ -6083,7 +6080,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.29-q';
+const APP_VERSAO = 'v2026.12.29-t';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
@@ -7474,7 +7471,7 @@ const PAIS_VER = [
   ['📋 Presenças', ['Só as presenças do filho nos treinos, por época','Não vê as dos outros atletas']],
   ['⚽ Jogos', ['Só o último jogo disputado (resultado e dados do jogo)','Não vê o calendário completo nem os outros jogos']],
   ['💶 Mensalidades', ['Só as do filho, em consulta (pago / por pagar)','Não pode registar nem apagar pagamentos']],
-  ['📣 Convocados', ['Só a última convocatória partilhada, com o cartaz','Só aparece depois de a partilhares (ou 3 min após guardar)']],
+  ['📣 Convocados', ['Só a última convocatória partilhada, com o cartaz','Só aparece quando carregares em "Enviar convocatória", e é nesse momento que os pais recebem o aviso no telemóvel']],
   ['📄 Comunicados', ['Os 3 últimos comunicados','O plano semanal da semana em curso','O plano de jogo do próximo jogo']],
   ['🔑 A minha conta', ['Mudar utilizador e palavra-passe','Ligar ou desligar os avisos no telemóvel']],
   ['🚫 Sem acesso', ['Plantel e dados dos outros atletas','Relatórios, Definições, Fotos da equipa e criação de acessos']]
