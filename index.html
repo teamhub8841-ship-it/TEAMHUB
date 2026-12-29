@@ -1219,6 +1219,53 @@ function applyClube(){
   const nm = document.querySelector('#screenApp header .club'); if(nm) nm.textContent = c.nome;
   if(!currentUser){ const ht = document.getElementById('headerTitle'); if(ht) ht.innerHTML = '<span class="ht">Administração</span>'; }
   CLUBE_CURTO = c.curto; LOCAL_CASA = c.campo;
+  try{ iconeInstalacao(); }catch(e){}
+}
+/* Ícone da app instalada: logo da TeamHub + pequeno escudo do clube de quem está a usar (canto inferior direito).
+   Muda o ícone e o manifesto da página, que é o que o Chrome/Android/PC e o Safari/iPhone leem ao instalar. */
+let _iconeKey = '', _manifBase = null;
+function _carregaImg(src){ return new Promise((res,rej)=>{ const i = new Image(); i.onload = ()=>res(i); i.onerror = rej; i.src = src; }); }
+async function iconeInstalacao(){
+  if(!currentUser) return;
+  const logo = clubeLogoSrc();
+  if(!logo || logo === TEAMHUB_LOGO) return;                   // sem clube próprio: fica o ícone normal
+  const key = String(logo.length) + '|' + clube().nome;
+  if(key === _iconeKey) return;
+  _iconeKey = key;
+  const escudo = await _carregaImg(logo);
+  const fazer = async (base, tam, esc, off, rr, cc)=>{
+    const b = await _carregaImg(base);
+    const c = document.createElement('canvas'); c.width = c.height = tam;
+    const x = c.getContext('2d'); x.fillStyle = '#0a2335'; x.fillRect(0, 0, tam, tam);
+    x.drawImage(b, off*tam, off*tam, tam*esc, tam*esc);              // logo TeamHub um pouco mais pequeno, para dar lugar ao escudo
+    const r = tam * rr, cx = tam * cc, cy = tam * cc;
+    const lado = r * 1.9, k = Math.min(lado / escudo.width, lado / escudo.height);
+    const w = escudo.width * k, h = escudo.height * k;
+    x.save(); x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = tam * 0.035; x.shadowOffsetY = tam * 0.01;
+    x.drawImage(escudo, cx - w/2, cy - h/2, w, h); x.restore();
+    return c;
+  };
+  const c512 = await fazer('icon-512.png', 512, 0.86, 0, 0.17, 0.78);
+  const cMask = await fazer('icon-maskable-512.png', 512, 0.72, 0.04, 0.14, 0.66);
+  const c192 = document.createElement('canvas'); c192.width = c192.height = 192; c192.getContext('2d').drawImage(c512, 0, 0, 192, 192);
+  const c180 = document.createElement('canvas'); c180.width = c180.height = 180; c180.getContext('2d').drawImage(c512, 0, 0, 180, 180);
+  const u512 = c512.toDataURL('image/png'), uMask = cMask.toDataURL('image/png'), u192 = c192.toDataURL('image/png'), u180 = c180.toDataURL('image/png');
+  const setLink = (rel, href, sizes)=>{
+    let l = document.querySelector(`link[rel="${rel}"]` + (sizes ? `[sizes="${sizes}"]` : ''));
+    if(!l){ l = document.createElement('link'); l.rel = rel; if(sizes) l.sizes = sizes; document.head.appendChild(l); }
+    l.href = href;
+  };
+  setLink('apple-touch-icon', u180);
+  setLink('icon', u192, '192x192');
+  if(!_manifBase){ try{ _manifBase = await (await fetch('manifest.json', {cache:'no-cache'})).json(); }catch(e){ _manifBase = null; } }
+  if(_manifBase){
+    const raiz = new URL('./', location.href).href;
+    const m = Object.assign({}, _manifBase, {start_url: raiz, scope: raiz, id: raiz,
+      icons: [{src:u192, sizes:'192x192', type:'image/png', purpose:'any'}, {src:u512, sizes:'512x512', type:'image/png', purpose:'any'}, {src:uMask, sizes:'512x512', type:'image/png', purpose:'maskable'}]});
+    const url = URL.createObjectURL(new Blob([JSON.stringify(m)], {type:'application/manifest+json'}));
+    const lm = document.querySelector('link[rel="manifest"]'); if(lm) lm.href = url;
+  }
+  window.__iconeInstalacao = u512;
 }
 /* logo do clube: máx. 360 px, mantém a transparência */
 function imageToCrest(file){
@@ -6001,7 +6048,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.29-j';
+const APP_VERSAO = 'v2026.12.29-k';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
