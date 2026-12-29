@@ -4923,7 +4923,7 @@ const ESCALOES = ['Sub-6','Sub-7','Sub-8','Sub-9','Sub-10','Sub-11','Sub-12','Su
 
 function newConvObject(){
   const now = Date.now();
-  return {id: uid(), escalao: currentUser ? currentUser.escalao : '', opponent:'', date:'', place:'', meet:'', time:'', captain:'', vice:'', called:{}, createdAt: now, updatedAt: now, sharedAt: 0};
+  return {id: uid(), escalao: currentUser ? currentUser.escalao : '', opponent:'', date:'', place:'', meet:'', time:'', captain:'', vice:'', called:{}, createdAt: now, updatedAt: now, sharedAt: 0, autoPub: true};
 }
 function normalizeConv(c){
   if(!c.called || typeof c.called !== 'object') c.called = {};
@@ -5307,6 +5307,9 @@ function renderConvList(wrap){
             <button type="button" class="pill-btn pill-open" data-open="${c.id}">Abrir</button>
             <button type="button" class="pill-btn pill-send" data-dup="${c.id}">Duplicar</button>
           </div>
+          <div class="card-actions" style="margin-top:6px;">
+            <button type="button" class="pill-btn ${c.sharedAt?'pill-send':'pill-open'}" data-pais="${c.id}" style="flex:1;justify-content:center;">${c.sharedAt ? '🙈 Retirar dos pais' : '👪 Mostrar aos pais'}</button>
+          </div>
         </div>`).join('')}</div>`}
   `;
   document.getElementById('cvNew').onclick = ()=> createConv(null);
@@ -5315,7 +5318,38 @@ function renderConvList(wrap){
     el.onclick = ()=> createConv(userData.convocatorias.find(x=>x.id === el.dataset.dup));
   });
   wrap.querySelectorAll('[data-del]').forEach(el=>{ el.onclick = ()=> confirmDeleteConv(el.dataset.del); });
+  wrap.querySelectorAll('[data-pais]').forEach(el=>{
+    el.onclick = async ()=>{
+      const c = userData.convocatorias.find(x=>x.id === el.dataset.pais);
+      if(!c) return;
+      const mostrar = !c.sharedAt;
+      c.sharedAt = mostrar ? Date.now() : 0; c.updatedAt = Date.now(); c.autoPub = mostrar;
+      render();
+      try{ await saveUserData(); showToast(mostrar ? 'Os pais já podem ver esta convocatória' : 'Convocatória retirada da vista dos pais'); }
+      catch(e){ showToast('Falha ao guardar — verifica a ligação', true); }
+    };
+  });
 }
+
+/* publicação automática: 3 minutos depois da última alteração, a convocatória fica visível para os pais */
+const CONV_AUTO_MS = 3 * 60 * 1000;
+let convAutoBusy = false;
+async function convAutoPublicar(){
+  if(convAutoBusy || !userData || !currentUser || ehPais() || convSavePending) return;
+  const agora = Date.now();
+  const pend = (userData.convocatorias || []).filter(c=> c.autoPub && !c.sharedAt && c.date && convCount(c) > 0 && agora - (c.updatedAt || c.createdAt || 0) >= CONV_AUTO_MS);
+  if(!pend.length) return;
+  convAutoBusy = true;
+  try{
+    pend.forEach(c=>{ c.sharedAt = agora; c.updatedAt = agora; });
+    await saveUserData();
+    showToast('📣 Convocatória disponível para os pais');
+    if(currentTab === 'convocados' && !convEditId) render();
+    else setConvStatus('✓ Enviada aos pais');
+  }catch(e){ pend.forEach(c=>{ c.sharedAt = 0; }); }
+  convAutoBusy = false;
+}
+setInterval(convAutoPublicar, 20000);
 
 /* nova convocatória (em branco) ou duplicada (mesmos convocados e cargos, sem dia nem horas) */
 async function createConv(base){
@@ -5361,6 +5395,7 @@ function renderConvEditor(wrap, c){
       <button type="button" class="ghost-btn" id="cvBack">← Convocatórias</button>
       ${c.sharedAt ? '<span class="tag paid">Partilhada</span>' : '<span class="tag unpaid">Por partilhar</span>'}
     </div>
+    ${(!c.sharedAt && c.autoPub) ? '<div class="card-sub" style="margin:-4px 0 10px;">⏱️ Os pais recebem esta convocatória sozinhos, <b>3 minutos depois da última alteração</b> (precisa de dia do jogo e de convocados). Para não enviar, volta à lista e toca em "Mostrar aos pais" só quando quiseres.</div>' : ''}
 
     <div class="card conv-block" style="margin-top:0;">
       <div class="card-title">Dados do jogo</div>
@@ -5966,7 +6001,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.29-h';
+const APP_VERSAO = 'v2026.12.29-j';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
@@ -6909,7 +6944,7 @@ function novidadesAssinaturas(){
   const st = (userData && userData.settings) || {};
   const out = {};
   const c = (typeof convSorted === 'function' ? convSorted() : []).filter(x=> x.sharedAt || x.nomes)[0];
-  out.convocados = c ? [c.id, c.sharedAt||0, c.updatedAt||0].join('|') : '';
+  out.convocados = c ? [c.id, c.sharedAt||0].join('|') : '';
   const pl = (st.planosSemanais || [])[0];
   const coms = (st.comunicados || []).slice(0, 3);
   out.comunicados = (pl ? ['p', pl.id||'', pl.from||'', pl.to||'', (pl.items||[]).length, pl.ts||pl.updatedAt||pl.createdAt||0].join('|') : '') + '#' + coms.map(x=> x.id).join(',');
