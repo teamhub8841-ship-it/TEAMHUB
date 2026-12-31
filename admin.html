@@ -37,6 +37,8 @@ label{font-size:13px;color:#a9aeb6}
 .modal>div{background:#2e3136;border-radius:18px 18px 0 0;padding:18px;width:100%;max-width:760px;max-height:90vh;overflow:auto}
 textarea{width:100%;background:#26292e;color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:10px;font:13px/1.45 system-ui}
 .hide{display:none}
+label.chk{display:flex;align-items:center;gap:8px;margin:2px 0 8px;color:#f1f3f5;font-size:14px}
+label.chk input{width:20px;height:20px;margin:0}
 </style></head><body>
 <div id="app"></div>
 <script>
@@ -56,21 +58,83 @@ function sair(){ S = {user:'', pass:'', clubes:null, erros:null, nav:[]}; telaLo
 document.addEventListener('pointerdown', function(){ if(S.pass) lockSoon(); });
 
 function telaLogin(msg){
-  $('app').innerHTML = logoHtml() + '<div class="card"><h2>Entrar como Admin</h2>' +
-        '<label>Palavra-passe de Admin</label><input id="lp" type="password" autocomplete="off">' +
-    '<div class="err" id="le">'+esc(msg||'')+'</div><button class="btn" id="lb">Entrar</button>' +
-    '<div class="s" style="margin-top:10px">A sessão fecha sozinha ao fim de 10 minutos sem usar.</div></div>';
-  var go = async function(){
-    S.user = 'Admin'; S.pass = $('lp').value;
-    if(!S.pass){ S.user = ''; $('le').textContent = 'Escreva a palavra-passe.'; return; }
+  var guardado = ''; try{ guardado = localStorage.getItem('th_adm_user') || ''; }catch(e){}
+  var temBio = bioGuardada();
+  $('app').innerHTML = logoHtml() + '<div class="card"><h2>Entrar</h2>' +
+    (temBio ? '<button class="btn" id="lbio" type="button">🔐 Entrar com biometria</button><div class="s" style="text-align:center;margin:8px 0">ou com a palavra-passe</div>' : '') +
+    '<form id="lf" autocomplete="on"><label>Utilizador</label><input id="lu" name="username" autocomplete="username" autocapitalize="none" spellcheck="false">' +
+    '<label>Palavra-passe</label><div class="row"><input id="lp" name="password" type="password" autocomplete="current-password" class="grow"><button type="button" class="btn sm sec" id="lo" aria-label="Mostrar palavra-passe" style="margin-bottom:6px;font-size:18px">👁</button></div>' +
+    '<label class="chk"><input type="checkbox" id="lr"> Lembrar utilizador neste aparelho</label>' +
+    '<div class="err" id="le">'+esc(msg||'')+'</div><button class="btn" id="lb" type="submit">Entrar</button></form>' +
+    '<div class="s" style="margin-top:10px">A sessão fecha sozinha ao fim de 10 minutos sem usar. A palavra-passe nunca fica guardada em texto: para a lembrar, ative a biometria depois de entrar.</div></div>';
+  $('lu').value = guardado; $('lr').checked = !!guardado;
+  var entrar = async function(u, p, lembrar){
     $('lb').disabled = true; $('lb').textContent = 'A entrar…';
+    S.user = u; S.pass = p;
     try{
       var r = await api('login');
-      if(r.ok && r.admin){ lockSoon(); home(); return; }
-      S.user = S.pass = ''; telaLogin(r.ok ? 'Esta conta não é de administrador.' : 'Palavra-passe errada.');
+      if(r.ok && r.admin){
+        try{ if(lembrar) localStorage.setItem('th_adm_user', u); else localStorage.removeItem('th_adm_user'); }catch(e){}
+        lockSoon(); home(); return;
+      }
+      S.user = S.pass = ''; telaLogin(r.ok ? 'Esta conta não é de administrador.' : 'Utilizador ou palavra-passe errados.');
     }catch(e){ S.user = S.pass = ''; telaLogin('Sem ligação ao servidor.'); }
   };
-  $('lb').onclick = go; $('lp').onkeydown = function(e){ if(e.key === 'Enter') go(); };
+  $('lo').onclick = function(){ var p = $('lp'), v = p.type === 'password'; p.type = v ? 'text' : 'password'; $('lo').textContent = v ? '🙈' : '👁'; };
+  $('lf').onsubmit = function(e){
+    e.preventDefault();
+    var u = $('lu').value.trim(), p = $('lp').value;
+    if(!u || !p){ $('le').textContent = 'Preencha utilizador e palavra-passe.'; return; }
+    entrar(u, p, $('lr').checked);
+  };
+  if(temBio) $('lbio').onclick = async function(){
+    $('le').textContent = '';
+    try{ var c = await bioLer(); entrar(c.u, c.p, true); }
+    catch(e){ $('le').textContent = 'Não foi possível usar a biometria. Entre com a palavra-passe.'; }
+  };
+}
+
+/* ---- Biometria: o Face ID / impressão digital / Windows Hello abre uma chave (WebAuthn PRF) que cifra o acesso neste aparelho.
+   Nada fica em texto simples e nada sai do aparelho. ---- */
+var B64 = {
+  e: function(buf){ var b = new Uint8Array(buf), s = ''; for(var i=0;i<b.length;i++) s += String.fromCharCode(b[i]); return btoa(s); },
+  d: function(str){ var s = atob(str), b = new Uint8Array(s.length); for(var i=0;i<s.length;i++) b[i] = s.charCodeAt(i); return b; }
+};
+function bioGuardada(){ try{ return !!localStorage.getItem('th_adm_bio'); }catch(e){ return false; } }
+async function bioSuportada(){
+  try{ return !!(window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); }catch(e){ return false; }
+}
+async function bioChave(prfBytes){
+  var base = await crypto.subtle.importKey('raw', prfBytes, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'HKDF', hash:'SHA-256', salt:new Uint8Array(16), info:new TextEncoder().encode('teamhub-admin')}, base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+}
+async function bioPrf(credId, salt){
+  var a = await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)), rpId:location.hostname,
+    allowCredentials:[{type:'public-key', id:credId}], userVerification:'required', timeout:60000,
+    extensions:{prf:{eval:{first:salt}}}}});
+  var ext = a.getClientExtensionResults(), res = ext && ext.prf && ext.prf.results && ext.prf.results.first;
+  if(!res) throw new Error('prf');
+  return res;
+}
+async function bioAtivar(){
+  var salt = crypto.getRandomValues(new Uint8Array(32));
+  var c = await navigator.credentials.create({publicKey:{
+    rp:{name:'TeamHub Admin', id:location.hostname}, user:{id:crypto.getRandomValues(new Uint8Array(16)), name:'admin', displayName:'Admin TeamHub'},
+    challenge:crypto.getRandomValues(new Uint8Array(32)), pubKeyCredParams:[{type:'public-key', alg:-7},{type:'public-key', alg:-257}],
+    authenticatorSelection:{authenticatorAttachment:'platform', userVerification:'required', residentKey:'preferred'},
+    timeout:60000, extensions:{prf:{}}}});
+  var credId = new Uint8Array(c.rawId);
+  var prf = await bioPrf(credId, salt);                      // segunda leitura da biometria: devolve o segredo
+  var key = await bioChave(prf), iv = crypto.getRandomValues(new Uint8Array(12));
+  var ct = await crypto.subtle.encrypt({name:'AES-GCM', iv:iv}, key, new TextEncoder().encode(JSON.stringify({u:S.user, p:S.pass})));
+  localStorage.setItem('th_adm_bio', JSON.stringify({cid:B64.e(credId), salt:B64.e(salt), iv:B64.e(iv), ct:B64.e(ct)}));
+}
+async function bioLer(){
+  var d = JSON.parse(localStorage.getItem('th_adm_bio'));
+  var prf = await bioPrf(B64.d(d.cid), B64.d(d.salt));
+  var key = await bioChave(prf);
+  var pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:B64.d(d.iv)}, key, B64.d(d.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
 }
 
 function topo(titulo, voltar){
@@ -83,8 +147,22 @@ function home(){
   $('app').innerHTML = logoHtml() + '<div class="row" style="margin-bottom:6px"><div class="grow"></div><button class="btn sm gh" id="bq">Sair</button></div>' +
     '<div class="card click" id="m1"><div class="row"><div class="big">🏟️</div><div class="grow"><div class="t">Clubes</div><div class="s">Pastas por clube e época, com utilizadores e palavras-passe</div></div></div></div>' +
     '<div class="card click" id="m2"><div class="row"><div class="big">➕</div><div class="grow"><div class="t">Novo cliente</div><div class="s">Criar clube e enviar o primeiro acesso ao responsável</div></div></div></div>' +
+    '<div class="card click hide" id="m4"><div class="row"><div class="big">🔐</div><div class="grow"><div class="t" id="m4t"></div><div class="s" id="m4s"></div></div></div></div>' +
     '<div class="card click" id="m3"><div class="row"><div class="big">🐞</div><div class="grow"><div class="t">Erros da app</div><div class="s">O que correu mal nos telemóveis dos utilizadores</div></div></div></div>';
   $('bq').onclick = sair; $('m1').onclick = clubesLista; $('m2').onclick = novoCliente; $('m3').onclick = errosLista;
+  bioSuportada().then(function(ok){
+    if(!ok && !bioGuardada()) return;
+    var m = $('m4'); if(!m) return; m.classList.remove('hide');
+    var tem = bioGuardada();
+    $('m4t').textContent = tem ? 'Desativar acesso biométrico' : 'Ativar acesso biométrico';
+    $('m4s').textContent = tem ? 'Apaga o acesso guardado neste aparelho' : 'Entrar com Face ID, impressão digital ou Windows Hello';
+    m.onclick = async function(){
+      if(tem){ try{ localStorage.removeItem('th_adm_bio'); }catch(e){} home(); return; }
+      try{ await bioAtivar(); alert('Acesso biométrico ativado neste aparelho.'); }
+      catch(e){ alert('Não foi possível ativar a biometria neste aparelho. Use a opção de guardar palavra-passe do navegador.'); }
+      home();
+    };
+  });
 }
 
 async function carregarClubes(){
