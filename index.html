@@ -1936,6 +1936,60 @@ function shareTextOnly(txt){
 }
 
 /* pré-visualização em ecrã inteiro (antes de enviar) */
+/* envio da convocatória (pais / diretores e treinadores), dentro da pré-visualização */
+async function convEnviarGrupo(id, campo, para, titulo){
+  const cc = (userData.convocatorias || []).find(x=>x.id === id); if(!cc || cc[campo]) return;
+  clearTimeout(convSaveTimer); convSavePending = false;
+  cc[campo] = Date.now(); cc.updatedAt = cc[campo];
+  try{ await saveUserData(); }
+  catch(e){ cc[campo] = 0; showToast('Falha ao guardar — verifica a ligação', true); return; }
+  render();
+  const r = await api('pushNotify', Object.assign(auth(), {tipo:'convocatoria', detalhe: cc.date ? 'Jogo de ' + formatDatePT(cc.date) : '', ref: cc.id, para, eu:true}));
+  if(!r || !r.ok) showToast('Guardado, mas não foi possível enviar o aviso', true);
+  else if(r.repetido) showToast(titulo);
+  else avisoResumoSheet(r, titulo);
+}
+function convSendBlockHtml(id){
+  const c = (userData.convocatorias || []).find(x=>x.id === id); if(!c) return '';
+  const ok = 'background:#ffd400;color:#0b1b24;font-weight:800;opacity:1;', off = 'opacity:.45;';
+  return `<div id="ppSendBox" style="width:min(100%,520px);">
+    <div class="field-label" style="margin:4px 0 6px;">Enviar a</div>
+    <button type="button" class="btn btn-primary" id="ppEnvPais" style="width:100%;" ${c.sharedAt?'disabled':''}>👪 Enviar para pais</button>
+    <button type="button" class="btn btn-ghost" disabled id="ppEnvPaisOk" style="width:100%;margin-top:6px;${c.sharedAt?ok:off}">${c.sharedAt?'✅ Enviado aos pais':'Enviado'}</button>
+    <button type="button" class="btn btn-primary" id="ppEnvStaff" style="width:100%;margin-top:12px;" ${c.enviadoStaff?'disabled':''}>📋 Enviar a diretores e treinadores</button>
+    <button type="button" class="btn btn-ghost" disabled id="ppEnvStaffOk" style="width:100%;margin-top:6px;${c.enviadoStaff?ok:off}">${c.enviadoStaff?'✅ Enviado a diretores e treinadores':'Enviado'}</button>
+    ${c.sharedAt?'<button type="button" class="btn btn-ghost" id="ppRetPais" style="width:100%;margin-top:6px;font-size:13px;">🙈 Retirar dos pais</button>':''}
+    <div id="ppRes" style="margin-top:8px;"></div>
+  </div>`;
+}
+function convSendBind(d, id){
+  const refresh = ()=>{ const box = d.querySelector('#ppSendBox'); if(box) box.outerHTML = convSendBlockHtml(id); convSendBind(d, id); };
+  const enviar = async (campo, para, titulo)=>{
+    const cc = (userData.convocatorias || []).find(x=>x.id === id); if(!cc || cc[campo]) return;
+    clearTimeout(convSaveTimer); convSavePending = false;
+    cc[campo] = Date.now(); cc.updatedAt = cc[campo];
+    try{ await saveUserData(); }
+    catch(e){ cc[campo] = 0; showToast('Falha ao guardar — verifica a ligação', true); return; }
+    refresh();
+    const res = d.querySelector('#ppRes'); if(res) res.innerHTML = '<div class="card-sub">A enviar o aviso…</div>';
+    const r = await api('pushNotify', Object.assign(auth(), {tipo:'convocatoria', detalhe: cc.date ? 'Jogo de ' + formatDatePT(cc.date) : '', ref: cc.id, para, eu:true}));
+    const res2 = d.querySelector('#ppRes'); if(!res2) return;
+    if(!r || !r.ok) res2.innerHTML = '<div class="card-sub" style="color:var(--danger);">Guardado, mas não foi possível enviar o aviso.</div>';
+    else if(r.repetido) res2.innerHTML = '<div class="card-sub">' + titulo + '</div>';
+    else res2.innerHTML = '<div class="card-title" style="margin-bottom:6px;">' + titulo + '</div>' + avisoResumoHtml(r);
+    if(typeof render === 'function' && currentTab === 'convocados' && !convEditId) { try{ render(); }catch(e){} }
+  };
+  const p = d.querySelector('#ppEnvPais'), t = d.querySelector('#ppEnvStaff'), ret = d.querySelector('#ppRetPais');
+  if(p) p.onclick = ()=> enviar('sharedAt', ['pais'], '✅ Enviado aos pais');
+  if(t) t.onclick = ()=> enviar('enviadoStaff', ['treinador','diretor'], '✅ Enviado a diretores e treinadores');
+  if(ret) ret.onclick = async ()=>{
+    if(!(await confirmBox('Retirar dos pais?', 'Os pais deixam de ver esta convocatória. Pode voltar a enviá-la quando quiser.', 'Retirar', true))) return;
+    const cc = (userData.convocatorias || []).find(x=>x.id === id); if(!cc) return;
+    cc.sharedAt = 0; cc.updatedAt = Date.now();
+    try{ await saveUserData(); showToast('Convocatória retirada da vista dos pais'); }catch(e){ showToast('Falha ao guardar — verifica a ligação', true); }
+    refresh();
+  };
+}
 function openPosterPreview(canvas, opts){
   opts = opts || {};
   const old = document.getElementById('posterPrev'); if(old) old.remove();
@@ -1949,8 +2003,10 @@ function openPosterPreview(canvas, opts){
       <button type="button" class="btn btn-secondary" id="ppBack" style="flex:1 1 0;min-width:0;white-space:nowrap;padding-left:8px;padding-right:8px;">← ${opts.onSend ? 'Voltar a editar' : 'Fechar'}</button>
       <button type="button" class="btn btn-secondary" id="ppPrint" style="flex:0 0 56px;min-width:0;padding-left:0;padding-right:0;" aria-label="Imprimir">🖨️</button>
       ${opts.onSend ? `<button type="button" class="btn btn-primary" id="ppSend" style="flex:1 1 0;min-width:0;white-space:nowrap;">${opts.sendLabel || 'Enviar'}</button>` : ''}
-    </div>`;
+    </div>
+    ${opts.convId ? convSendBlockHtml(opts.convId) : ''}`;
   document.body.appendChild(d);
+  if(opts.convId) convSendBind(d, opts.convId);
   document.getElementById('ppBack').onclick = ()=> d.remove();
   document.getElementById('ppPrint').onclick = ()=> printCanvasA4(canvas, 'Cartaz');
   const s = document.getElementById('ppSend');
@@ -5421,6 +5477,16 @@ function renderConvList(wrap){
           <div class="card-actions" style="margin-top:6px;">
             <button type="button" class="pill-btn pill-open" data-ver="${c.id}" style="flex:1;justify-content:center;">👁 Ver cartaz</button>
           </div>
+          <div style="display:flex;gap:8px;margin-top:8px;">
+            <div style="flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:6px;">
+              <button type="button" class="pill-btn pill-open" data-env="staff:${c.id}" style="justify-content:center;white-space:normal;line-height:1.2;padding:9px 6px;${c.enviadoStaff?'opacity:.5;':''}" ${c.enviadoStaff?'disabled':''}>📋 Enviar para treinadores e dirigentes</button>
+              <button type="button" class="pill-btn" disabled style="justify-content:center;${c.enviadoStaff?'background:#ffd400;color:#0b1b24;font-weight:800;opacity:1;':'opacity:.45;'}">${c.enviadoStaff?'✅ Enviado':'Enviado'}</button>
+            </div>
+            <div style="flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:6px;">
+              <button type="button" class="pill-btn pill-open" data-env="pais:${c.id}" style="justify-content:center;white-space:normal;line-height:1.2;padding:9px 6px;${c.sharedAt?'opacity:.5;':''}" ${c.sharedAt?'disabled':''}>👪 Enviar para pais</button>
+              <button type="button" class="pill-btn" disabled style="justify-content:center;${c.sharedAt?'background:#ffd400;color:#0b1b24;font-weight:800;opacity:1;':'opacity:.45;'}">${c.sharedAt?'✅ Enviado':'Enviado'}</button>
+            </div>
+          </div>
         </div>`).join('')}</div>`}
   `;
   document.getElementById('cvNew').onclick = ()=> createConv(null);
@@ -5429,6 +5495,13 @@ function renderConvList(wrap){
     el.onclick = ()=> createConv(userData.convocatorias.find(x=>x.id === el.dataset.dup));
   });
   wrap.querySelectorAll('[data-del]').forEach(el=>{ el.onclick = ()=> confirmDeleteConv(el.dataset.del); });
+  wrap.querySelectorAll('[data-env]').forEach(el=>{
+    el.onclick = ()=>{
+      const [quem, id] = el.dataset.env.split(':');
+      if(quem === 'pais') convEnviarGrupo(id, 'sharedAt', ['pais'], '✅ Enviado aos pais');
+      else convEnviarGrupo(id, 'enviadoStaff', ['treinador','diretor'], '✅ Enviado a treinadores e dirigentes');
+    };
+  });
   wrap.querySelectorAll('[data-ver]').forEach(el=>{
     el.onclick = async ()=>{
       const c = userData.convocatorias.find(x=>x.id === el.dataset.ver);
@@ -5436,7 +5509,7 @@ function renderConvList(wrap){
       const canvas = document.createElement('canvas'); canvas.width = POSTER_W; canvas.height = POSTER_H;
       const crest = await loadCrest(), spons = await loadSponsorImgs();
       drawPoster(canvas, posterData(c), crest, spons);
-      openPosterPreview(canvas);
+      openPosterPreview(canvas, {convId: c.id});
     };
   });
 }
@@ -5539,14 +5612,8 @@ function renderConvEditor(wrap, c){
     <div class="card conv-block poster-wrap">
       <div class="card-title">Cartaz</div>
       <canvas id="posterCanvas" width="${POSTER_W}" height="${POSTER_H}"></canvas>
-      <button type="button" class="btn btn-secondary" id="cvShare">📤 Partilhar cartaz (imagem)</button>
+      <button type="button" class="btn btn-primary" id="cvVer">👁 Visualizar convocatória</button>
       <div class="conv-status" id="cvStatus"></div>
-      <div class="field-label" style="margin-top:14px;">Enviar a</div>
-      <button type="button" class="btn btn-primary" id="cvEnvPais" ${c.sharedAt?'disabled':''}>👪 Enviar para pais</button>
-      <button type="button" class="btn btn-ghost" id="cvEnvPaisOk" disabled style="margin-top:6px;${c.sharedAt?'color:#5fd08a;':'opacity:.45;'}">${c.sharedAt?'✅ Enviado aos pais':'Enviado'}</button>
-      <button type="button" class="btn btn-primary" id="cvEnvStaff" style="margin-top:12px;" ${c.enviadoStaff?'disabled':''}>📋 Enviar a diretores e treinadores</button>
-      <button type="button" class="btn btn-ghost" id="cvEnvStaffOk" disabled style="margin-top:6px;${c.enviadoStaff?'color:#5fd08a;':'opacity:.45;'}">${c.enviadoStaff?'✅ Enviado a diretores e treinadores':'Enviado'}</button>
-      ${c.sharedAt?'<button type="button" class="btn btn-ghost" id="cvRetPais" style="margin-top:6px;font-size:13px;">🙈 Retirar dos pais</button>':''}
     </div>
 
     <div class="card conv-block poster-wrap">
@@ -5613,28 +5680,9 @@ function renderConvEditor(wrap, c){
   };
   document.getElementById('cvAll').onclick = ()=> setAll(true);
   document.getElementById('cvNone').onclick = ()=> setAll(false);
-  document.getElementById('cvShare').onclick = openShareConvSheet;
-  const convEnviar = async (campo, para, titulo)=>{
-    const cc = getConv(); if(!cc || cc[campo]) return;
-    clearTimeout(convSaveTimer); convSavePending = false;
-    cc[campo] = Date.now(); cc.updatedAt = cc[campo];
-    try{ await saveUserData(); }
-    catch(e){ cc[campo] = 0; showToast('Falha ao guardar — verifica a ligação', true); return; }
-    render();
-    const r = await api('pushNotify', Object.assign(auth(), {tipo:'convocatoria', detalhe: cc.date ? 'Jogo de ' + formatDatePT(cc.date) : '', ref: cc.id, para, eu:true}));
-    if(!r || !r.ok) showToast('Guardado, mas não foi possível enviar o aviso', true);
-    else if(r.repetido) showToast(titulo);
-    else avisoResumoSheet(r, titulo);
-  };
-  document.getElementById('cvEnvPais').onclick = ()=> convEnviar('sharedAt', ['pais'], '✅ Enviado aos pais');
-  document.getElementById('cvEnvStaff').onclick = ()=> convEnviar('enviadoStaff', ['treinador','diretor'], '✅ Enviado a diretores e treinadores');
-  const ret = document.getElementById('cvRetPais');
-  if(ret) ret.onclick = async ()=>{
-    if(!(await confirmBox('Retirar dos pais?', 'Os pais deixam de ver esta convocatória. Pode voltar a enviá-la quando quiser.', 'Retirar', true))) return;
-    const cc = getConv(); if(!cc) return;
-    cc.sharedAt = 0; cc.updatedAt = Date.now();
-    try{ await saveUserData(); showToast('Convocatória retirada da vista dos pais'); }catch(e){ showToast('Falha ao guardar — verifica a ligação', true); }
-    render();
+  document.getElementById('cvVer').onclick = ()=>{
+    const cv = document.getElementById('posterCanvas'), cc = getConv();
+    if(cv && cc) openPosterPreview(cv, {convId: cc.id});
   };
   paintSigDocs();
   document.getElementById('sigAttach').onclick = ()=> document.getElementById('sigFile').click();
@@ -6122,7 +6170,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.31-h';
+const APP_VERSAO = 'v2026.12.31-j';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
