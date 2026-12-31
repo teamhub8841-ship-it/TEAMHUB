@@ -133,12 +133,16 @@ function clubeEpocas(i){
   c.equipas.forEach(function(e){ (ep[e.epoca] = ep[e.epoca] || []).push(e); });
   var chaves = Object.keys(ep).sort().reverse();
   var h = topo('📁 '+esc(c.clube), clubesLista);
-  h += '<button class="btn" id="nadm" style="margin-bottom:10px">➕ Criar Admin_'+esc(nomeSemEspacos(c.clube))+'</button>';
+  var uAdm = 'Admin_'+nomeSemEspacos(c.clube), tem = null;
+  c.equipas.forEach(function(e){ (e.utilizadores||[]).concat([{username:e.conta}]).forEach(function(u){ if(!tem && String(u.username||'').toLowerCase()===uAdm.toLowerCase()) tem = u; }); });
+  h += tem
+    ? '<button class="btn" id="nadm" style="margin-bottom:10px">🔄 Repor palavra-passe de '+esc(tem.username)+'</button>'
+    : '<button class="btn" id="nadm" style="margin-bottom:10px">➕ Criar '+esc(uAdm)+'</button>';
   chaves.forEach(function(k){
     h += '<div class="card click" data-e="'+esc(k)+'"><div class="row"><div class="big">📅</div><div class="grow"><div class="t">Época '+esc(k)+'</div><div class="s">'+ep[k].length+' escalã'+(ep[k].length===1?'o':'es')+': '+ep[k].map(function(e){ return esc(e.escalao); }).join(' · ')+'</div></div></div></div>';
   });
   $('app').innerHTML = h; ligaTopo(clubesLista);
-  $('nadm').onclick = function(){ novoCliente({clube:c.clube, voltar:function(){ clubeEpocas(i); }}); };
+  $('nadm').onclick = tem ? function(){ reporAdmin(c.clube, tem.username, tem.email); } : function(){ novoCliente({clube:c.clube, voltar:function(){ clubeEpocas(i); }}); };
   document.querySelectorAll('[data-e]').forEach(function(el){ el.onclick = function(){ epocaUtilizadores(i, el.dataset.e, ep[el.dataset.e]); }; });
 }
 function uHtml(u, k){
@@ -198,6 +202,14 @@ function passPadrao(clube){
 function nomeSemEspacos(n){
   return String(n||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9 ]+/g,'').split(/\s+/).filter(Boolean).map(function(w){ return w[0].toUpperCase()+w.slice(1); }).join('');
 }
+async function reporAdmin(clube, user, mail){
+  var nova = passPadrao(clube);
+  if(!confirm('Repor a palavra-passe de '+user+'?\n\nFica: '+nova+'\nNão mexe em mais nenhum utilizador.')) return;
+  var r = await api('adminResetPass', {alvo:user, nova:nova});
+  if(!r.ok){ alert(({notfound:'Esse Admin não foi encontrado.',forbidden:'Só se pode repor a palavra-passe do Admin do clube.',invalid:'Sem permissão.'})[r.error] || 'Não foi possível repor ('+(r.error||'erro')+').'); return; }
+  S.clubes = null;
+  enviarAcesso(clube, user, nova, true, 'Palavra-passe reposta. Envie os dados ao Admin do clube.', mail||'');
+}
 function novoCliente(pre){
   pre = (pre && pre.clube) ? pre : null;
   var voltaPara = pre ? pre.voltar : home;
@@ -207,9 +219,7 @@ function novoCliente(pre){
     '<label>Email do responsável</label><input id="nm" type="email" maxlength="120">' +
     '<label>Utilizador (Admin_nome do clube)</label><input id="nu" maxlength="60" autocapitalize="none">' +
     '<label>Palavra-passe (nome do clube + 123456)</label><div class="row"><input id="np" maxlength="60" class="grow"><button class="btn sm sec" id="ng" style="margin-bottom:6px">🔄</button></div>' +
-    '<div class="err" id="ner"></div><button class="btn" id="ns">Criar clube</button>' +
-    '<button class="btn sec" id="nr" style="margin-top:8px">🔄 O Admin já existe: repor palavra-passe</button>' +
-    '<div class="s" style="margin-top:6px">Repõe só a palavra-passe deste Admin (nome do clube + 123456). Não mexe em mais ninguém.</div></div>';
+    '<div class="err" id="ner"></div><button class="btn" id="ns">Criar clube</button></div>';
   ligaTopo(voltaPara);
   $('np').value = pre ? passPadrao(pre.clube) : ''; var mexido = false, passMexida = false;
   $('np').oninput = function(){ passMexida = true; };
@@ -220,17 +230,6 @@ function novoCliente(pre){
     var n = nomeSemEspacos($('nc').value);
     $('nu').value = n ? ('Admin_'+n).slice(0,60) : '';
     if(!passMexida) $('np').value = passPadrao($('nc').value); };
-  $('nr').onclick = async function(){
-    var clube = $('nc').value.trim(), user = $('nu').value.trim(), nova = passPadrao(clube);
-    if(!clube || !user){ $('ner').textContent = 'Indique o clube e o utilizador do Admin.'; return; }
-    if(!confirm('Repor a palavra-passe de '+user+'?\n\nFica: '+nova+'\nNão mexe em mais nenhum utilizador.')) return;
-    $('nr').disabled = true; $('ner').textContent = '';
-    var r = await api('adminResetPass', {alvo:user, nova:nova});
-    $('nr').disabled = false;
-    if(!r.ok){ $('ner').textContent = ({notfound:'Esse Admin ainda não existe. Use "Criar clube".',forbidden:'Só se pode repor a palavra-passe do Admin do clube.',invalid:'Sem permissão.'})[r.error] || 'Não foi possível repor ('+(r.error||'erro')+').'; return; }
-    S.clubes = null;
-    enviarAcesso(clube, user, nova, true, 'Palavra-passe reposta. Envie os dados ao Admin do clube.', $('nm').value.trim());
-  };
   $('ns').onclick = async function(){
     var v = function(id){ return $(id).value.trim(); };
     if(!v('nc')||!v('nm')||!v('nu')||!v('np')){ $('ner').textContent = 'Preencha todos os campos.'; return; }
