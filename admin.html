@@ -44,6 +44,7 @@ label{font-size:13px;color:#a9aeb6}
 .modal>div{background:#2e3136;border-radius:18px 18px 0 0;padding:18px;width:100%;max-width:760px;max-height:90vh;overflow:auto}
 textarea{width:100%;background:#26292e;color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:10px;font:13px/1.45 system-ui}
 .hide{display:none}
+.mask{-webkit-text-security:disc;text-security:disc}
 label.chk{display:flex;align-items:center;gap:8px;margin:2px 0 8px;color:#f1f3f5;font-size:14px}
 label.chk input{width:20px;height:20px;margin:0}
 </style></head><body>
@@ -67,7 +68,7 @@ document.addEventListener('pointerdown', function(){ if(S.pass) lockSoon(); });
 function telaLogin(msg){
   var guardado = ''; try{ guardado = localStorage.getItem('th_adm_user') || ''; }catch(e){}
     $('app').innerHTML = logoHtml() + '<div class="card"><h2>Entrar</h2>' +
-    '<form id="lf" autocomplete="on"><label>Utilizador</label><input id="lu" name="username" autocomplete="username" autocapitalize="none" spellcheck="false">' +
+    '<form id="lf" autocomplete="on"><label>Utilizador</label><div class="row"><input id="lu" name="username" class="grow mask" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" class="btn sm sec" id="lv" aria-label="Mostrar utilizador" style="margin-bottom:6px;font-size:18px">👁</button></div>' +
     '<label>Palavra-passe</label><div class="row"><input id="lp" name="password" type="password" autocomplete="current-password" class="grow"><button type="button" class="btn sm sec" id="lo" aria-label="Mostrar palavra-passe" style="margin-bottom:6px;font-size:18px">👁</button></div>' +
     '<label class="chk"><input type="checkbox" id="lr"> Lembrar utilizador neste aparelho</label>' +
     '<div class="err" id="le">'+esc(msg||'')+'</div><button class="btn" id="lb" type="submit">Entrar</button></form>' +
@@ -85,6 +86,7 @@ function telaLogin(msg){
       S.user = S.pass = ''; telaLogin(r.ok ? 'Esta conta não é de administrador.' : 'Utilizador ou palavra-passe errados.');
     }catch(e){ S.user = S.pass = ''; telaLogin('Sem ligação ao servidor.'); }
   };
+  $('lv').onclick = function(){ var p = $('lu'), v = p.classList.contains('mask'); p.classList.toggle('mask', !v); $('lv').textContent = v ? '🙈' : '👁'; };
   $('lo').onclick = function(){ var p = $('lp'), v = p.type === 'password'; p.type = v ? 'text' : 'password'; $('lo').textContent = v ? '🙈' : '👁'; };
   $('lf').onsubmit = function(e){
     e.preventDefault();
