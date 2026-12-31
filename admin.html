@@ -58,8 +58,10 @@ var $ = function(id){ return document.getElementById(id); };
 function esc(x){ return String(x==null?'':x).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function logoHtml(){ return '<div class="logo"><img src="'+LOGO+'" alt="TeamHub"><div><b>Admin TeamHub</b></div></div>'; }
 async function api(action, extra){
-  var r = await fetch(BACKEND_URL, {method:'POST', body: JSON.stringify(Object.assign({action:action, username:S.user, password:S.pass}, extra||{}))});
-  return r.json();
+  try{
+    var r = await fetch(BACKEND_URL, {method:'POST', body: JSON.stringify(Object.assign({action:action, username:S.user, password:S.pass}, extra||{}))});
+    return await r.json();
+  }catch(e){ return {ok:false, error:'sem ligação ao servidor, tente de novo'}; }
 }
 function lockSoon(){ clearTimeout(lockT); lockT = setTimeout(sair, 10*60*1000); }
 function sair(){ S = {user:'', pass:'', clubes:null, erros:null, nav:[]}; telaLogin(); }
@@ -110,22 +112,23 @@ function home(){
   $('bq').onclick = sair; $('m1').onclick = clubesLista; $('m2').onclick = novoCliente; $('m3').onclick = errosLista;
 }
 
-async function carregarClubes(){
-  if(S.clubes) return true;
-  $('app').innerHTML = topo('A carregar…', home) ; ligaTopo(home);
-  var r = await api('adminOverview');
+async function carregarClubes(forcar){
+  if(S.clubes && !forcar) return true;
+  $('app').innerHTML = topo('A carregar…', home) + '<div class="s">Pode demorar alguns segundos.</div>'; ligaTopo(home);
+  var r = await api('adminOverview', forcar ? {refresh:true} : {});
   if(!r.ok){ $('app').innerHTML = topo('Não foi possível carregar', home) + '<div class="err">'+esc(r.error||'erro')+'</div>'; ligaTopo(home); return false; }
   S.clubes = r.clubes; return true;
 }
-async function clubesLista(){
-  if(!await carregarClubes()) return;
-  var h = topo('🏟️ Clubes', home);
+async function clubesLista(forcar){
+  if(!await carregarClubes(forcar===true)) return;
+  var h = topo('🏟️ Clubes', home) + '<button class="btn sm sec" id="atz" style="margin-bottom:8px">🔄 Atualizar lista</button>';
   if(!S.clubes.length) h += '<div class="card s">Ainda não há clubes.</div>';
   S.clubes.forEach(function(c, i){
     var n = 0; c.equipas.forEach(function(e){ n += e.utilizadores.length; });
     h += '<div class="card click" data-c="'+i+'"><div class="row"><div class="big">📁</div><div class="grow"><div class="t">'+esc(c.clube)+'</div><div class="s">'+c.equipas.length+' equipa'+(c.equipas.length===1?'':'s')+' · '+n+' utilizador'+(n===1?'':'es')+'</div></div></div></div>';
   });
   $('app').innerHTML = h; ligaTopo(home);
+  $('atz').onclick = function(){ clubesLista(true); };
   document.querySelectorAll('[data-c]').forEach(function(el){ el.onclick = function(){ clubeEpocas(+el.dataset.c); }; });
 }
 function clubeEpocas(i){
