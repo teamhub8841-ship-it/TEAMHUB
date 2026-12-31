@@ -963,18 +963,28 @@ function fillAdminSelect(selected){
 function openCriarClubeSheet(primeiro){
   openSheetRaw(`
     <h2>${primeiro ? 'Criar o primeiro clube' : 'Criar clube'}</h2>
-    <p style="color:var(--muted);font-size:13.5px;margin-top:-8px;">Cria a conta principal do clube. Os dados de acesso seguem por email para o responsável.</p>
+    <p style="color:var(--muted);font-size:13.5px;margin-top:-8px;line-height:1.5;">Cada clube tem um <b>Admin</b>: é a conta principal, a primeira a entrar. O Admin cria e envia os acessos aos diretores, que depois começam a nova época. O utilizador fica <b>Admin + nome do clube</b> e a palavra-passe é gerada para si. Os dados seguem por email para o responsável.</p>
     <div class="field-label">Nome do clube</div><input type="text" id="ccClube" maxlength="80" placeholder="Ex.: Clube Desportivo Exemplo">
     <div class="field-label">Escalão</div><input type="text" id="ccEsc" maxlength="60" placeholder="Ex.: Sub-12">
     <div class="field-label">Email do responsável</div><input type="email" id="ccMail" maxlength="120" placeholder="nome@exemplo.pt">
     <div class="field-label">Nome de utilizador</div><input type="text" id="ccUser" maxlength="60" autocomplete="off">
-    <div class="field-label">Palavra-passe</div><input type="text" id="ccPass" maxlength="60" autocomplete="off">
+    <div class="field-label">Palavra-passe</div><div style="display:flex;gap:8px;"><input type="text" id="ccPass" maxlength="60" autocomplete="off" style="flex:1;"><button type="button" class="btn btn-secondary" id="ccGen" style="width:auto;padding:0 14px;" title="Gerar outra">🔄</button></div>
     <div class="err-msg" id="ccErr"></div>
     <div class="sheet-actions">
       <button class="btn-cancel" id="ccCancel">${primeiro ? 'Sair' : 'Fechar'}</button>
       <button class="btn-save" id="ccSave">Criar</button>
     </div>`);
   document.getElementById('ccCancel').onclick = ()=>{ closeSheet(); if(primeiro) document.getElementById('btnLogout').click(); };
+  const gerarPass = ()=>{ const al = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', a = new Uint32Array(10); crypto.getRandomValues(a); return Array.from(a, x=>al[x % al.length]).join(''); };
+  document.getElementById('ccPass').value = gerarPass();
+  document.getElementById('ccGen').onclick = ()=>{ document.getElementById('ccPass').value = gerarPass(); };
+  let ccUserMexido = false;
+  document.getElementById('ccUser').oninput = ()=>{ ccUserMexido = true; };
+  document.getElementById('ccClube').oninput = ()=>{
+    if(ccUserMexido) return;
+    const n = document.getElementById('ccClube').value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9 ]+/g,'').split(/\s+/).filter(Boolean).map(w=>w[0].toUpperCase()+w.slice(1)).join('');
+    document.getElementById('ccUser').value = n ? ('Admin' + n).slice(0, 60) : '';
+  };
   document.getElementById('ccSave').onclick = async ()=>{
     const v = id=>document.getElementById(id).value.trim();
     const err = document.getElementById('ccErr'); err.textContent = '';
@@ -984,11 +994,29 @@ function openCriarClubeSheet(primeiro){
     if(!r.ok){ btn.disabled = false; btn.textContent = 'Criar'; err.textContent = errMsg(r.error); return; }
     closeSheet();
     adminUsers.push(r.user);
+    const _clubeNome = v('ccClube'), _novaPass = v('ccPass');
     showToast(r.emailSent ? 'Clube criado. Acesso enviado para ' + r.user.email : 'Clube criado, mas o email não seguiu: envie os dados manualmente', !r.emailSent);
     if(primeiro) await enterAdminMode();
     fillAdminSelect(r.user.username);
     const sel = document.getElementById('adminUserSelect'); sel.value = r.user.username; sel.onchange();
+    openEnviarAdminClubeSheet(_clubeNome, r.user.username, _novaPass);
   };
+}
+function openEnviarAdminClubeSheet(clube, user, pass){
+  const msg = `Olá! O clube ${clube} já tem acesso à aplicação TeamHub.\n\nÉ o Admin do clube: o primeiro a entrar. Depois, em Definições › Acessos, cria e envia os acessos aos diretores, que começam a nova época.\n\n${APP_URL}\n\nUtilizador: ${user}\nPalavra-passe: ${pass}\n\nGuarde esta mensagem em local seguro.`;
+  openSheetRaw(`
+    <h2>📲 Enviar acesso ao Admin</h2>
+    <div class="card-sub" style="line-height:1.5;margin-bottom:8px;">O email pode ir parar ao <b>spam</b>. Envia também por WhatsApp ou SMS:</div>
+    <textarea id="eaMsg" rows="10" style="width:100%;font-size:13px;line-height:1.4;">${escapeHtml(msg)}</textarea>
+    <div class="stack" style="margin-top:10px;">
+      <button type="button" class="btn btn-primary" id="eaWa">💬 Enviar por WhatsApp</button>
+      <button type="button" class="btn btn-secondary" id="eaCopy">📋 Copiar mensagem</button>
+      <button type="button" class="btn btn-ghost" id="eaClose">Fechar</button>
+    </div>`);
+  const txt = ()=> document.getElementById('eaMsg').value;
+  document.getElementById('eaWa').onclick = ()=> window.open('https://wa.me/?text=' + encodeURIComponent(txt()), '_blank');
+  document.getElementById('eaCopy').onclick = async ()=>{ try{ await navigator.clipboard.writeText(txt()); showToast('Mensagem copiada'); }catch(e){ document.getElementById('eaMsg').select(); showToast('Seleciona e copia', true); } };
+  document.getElementById('eaClose').onclick = closeSheet;
 }
 document.getElementById('adminNovoClube').onclick = ()=> openCriarClubeSheet(false);
 document.getElementById('adminApagarConta').onclick = async ()=>{
@@ -6091,7 +6119,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.30-a';
+const APP_VERSAO = 'v2026.12.31-b';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
@@ -7528,6 +7556,19 @@ function permMatrizHtml(){
     </tbody></table><div class="card-sub" style="margin-top:6px;"><b>T</b> Treinador · <b>D</b> Diretor · <b>P</b> Pais</div></div>`;
 }
 
+/* Erros da app: avisa o servidor (máx. 5 por sessão), para o administrador da TeamHub os ver */
+const _errosVistos = {}; let _errosN = 0;
+function reportarErro(msg, onde){
+  try{
+    if(!session || !session.username || !session.password || _errosN >= 5) return;
+    msg = String(msg || '').slice(0, 300); if(!msg || /ResizeObserver|^Script error\.?$/i.test(msg) || _errosVistos[msg]) return;
+    _errosVistos[msg] = 1; _errosN++;
+    fetch(BACKEND_URL, {method:'POST', body: JSON.stringify({action:'logErro', username: session.username, password: session.password,
+      msg, onde: String(onde || '').slice(0, 300), versao: APP_VERSAO, device: (navigator.userAgent || '').slice(0, 120)})}).catch(()=>{});
+  }catch(e){}
+}
+window.addEventListener('error', ev=>{ reportarErro(ev.message, (ev.filename || '').split('/').pop() + ':' + (ev.lineno || '') + ':' + (ev.colno || '')); });
+window.addEventListener('unhandledrejection', ev=>{ const r = ev.reason; reportarErro('Promessa falhou: ' + (r && r.message ? r.message : r), r && r.stack ? String(r.stack).split('\n')[1] : ''); });
 const APP_URL = 'https://teamhub.pt/';
 function acessoMensagem(user, pass){
   return `Olá! Já pode instalar no telemóvel a aplicação TeamHub (${currentUser.escalao}), com o plantel, treinos, jogos e mensalidades da equipa.\n\n${APP_URL}\n\nOs seus dados de acesso:\nUtilizador: ${user}\nPalavra-passe: ${pass}\n\nAbra o link e toque em "Instalar aplicação", no topo da página. No iPhone, abra o link no Safari e siga os passos que aparecem. No Android, se o botão não aparecer, use o menu do Chrome (os três pontos) e escolha "Instalar aplicação" ou "Adicionar ao ecrã principal".`;
