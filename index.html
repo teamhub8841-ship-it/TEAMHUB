@@ -567,7 +567,6 @@ input[type=time]:focus{outline:none;border-color:var(--gold);}
   <div class="admin-switch" id="adminSwitchWrap" style="display:none;">
     <div class="field-label" style="margin:0 0 6px 2px;">Admin — a ver dados de:</div>
     <select id="adminUserSelect"></select>
-    <button type="button" class="btn btn-secondary" id="adminNovoClube" style="margin-top:8px;">➕ Criar clube</button>
     <button type="button" class="btn btn-ghost" id="adminApagarConta" style="margin-top:8px;color:var(--danger);display:none;">🗑️ Apagar esta conta</button>
   </div>
 
@@ -877,7 +876,7 @@ async function performLogin(username, password, remember){
         if(!r.users || r.users.length === 0){
           isAdminSession = true; adminUsers = []; ok = true;
           document.getElementById('adminSwitchWrap').style.display = 'block';
-          await enterAdminMode(); openCriarClubeSheet(true);
+          await enterAdminMode();
         }else{
           isAdminSession = true; adminUsers = r.users;
           await enterAdminMode(); ok = true;
@@ -1018,7 +1017,6 @@ function openEnviarAdminClubeSheet(clube, user, pass){
   document.getElementById('eaCopy').onclick = async ()=>{ try{ await navigator.clipboard.writeText(txt()); showToast('Mensagem copiada'); }catch(e){ document.getElementById('eaMsg').select(); showToast('Seleciona e copia', true); } };
   document.getElementById('eaClose').onclick = closeSheet;
 }
-document.getElementById('adminNovoClube').onclick = ()=> openCriarClubeSheet(false);
 document.getElementById('adminApagarConta').onclick = async ()=>{
   const sel = document.getElementById('adminUserSelect'), alvo = adminUsers.find(a=>a.username === sel.value);
   if(!alvo) return;
@@ -1062,9 +1060,7 @@ function renderAdminVazio(wrap){
   wrap.innerHTML = `<div class="home-blank" style="display:block;text-align:center;padding:28px 10px;">
     <img class="home-logo" src="${TEAMHUB_LOGO}" alt="TeamHub" style="max-width:150px;margin:0 auto 14px;">
     <div class="card-title" style="font-size:20px;">TeamHub</div>
-    <div class="card-sub" style="margin:8px 0 18px;">${adminUsers.length ? 'Escolha um clube na lista acima para ver os dados, ou crie um novo.' : 'Ainda não há clubes. Crie o primeiro.'}</div>
-    <button class="btn btn-primary" id="adVazioNovo" style="max-width:280px;margin:0 auto;">➕ Criar clube</button></div>`;
-  document.getElementById('adVazioNovo').onclick = ()=> openCriarClubeSheet(false);
+    <div class="card-sub" style="margin:8px 0 18px;">${adminUsers.length ? 'Escolha um clube na lista acima para ver os dados.' : 'Ainda não há clubes. Crie-os na página Admin TeamHub (teamhub.pt/admin.html).'}</div></div>`;
 }
 
 function enterApp(){
@@ -6119,7 +6115,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.31-b';
+const APP_VERSAO = 'v2026.12.31-d';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
