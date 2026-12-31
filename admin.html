@@ -136,10 +136,10 @@ function clubeEpocas(i){
   var uAdm = 'Admin_'+nomeSemEspacos(c.clube), tem = null;
   c.equipas.forEach(function(e){ (e.utilizadores||[]).concat([{username:e.conta}]).forEach(function(u){ if(!tem && String(u.username||'').toLowerCase()===uAdm.toLowerCase()) tem = u; }); });
   var contas = [], vistas = {};
-  c.equipas.forEach(function(e){ if(e.conta && !vistas[e.conta]){ vistas[e.conta] = 1; var pu = null; (e.utilizadores||[]).forEach(function(w){ if(w.username===e.conta) pu = w; }); contas.push({user:e.conta, esc:e.escalao, email:pu?pu.email:'', resp:pu?pu.atletaNome:''}); } });
+  c.equipas.forEach(function(e){ if(e.conta && !vistas[e.conta]){ vistas[e.conta] = 1; var pu = null; (e.utilizadores||[]).forEach(function(w){ if(w.username===e.conta) pu = w; }); contas.push({user:e.conta, esc:e.escalao, email:pu?pu.email:'', resp:pu?pu.atletaNome:'', tel:pu?pu.tel:''}); } });
   h += '<div class="card"><div class="t">🔑 Administrador do clube</div><div class="s" style="margin-bottom:6px">Se se esqueceram da palavra-passe, reponha aqui. Só repõe a conta escolhida; não mexe em mais ninguém.</div>';
   contas.forEach(function(x, k){
-    h += '<div class="row" style="margin-top:6px"><div class="grow"><div class="t">'+esc(x.user)+'</div><div class="s">'+(x.resp?esc(x.resp)+' · ':'')+(x.email?esc(x.email):'sem email')+'</div></div><button class="btn sm sec" data-edt="'+k+'">✏️ Editar</button> <button class="btn sm sec" data-rep="'+k+'">🔄 Repor</button></div>';
+    h += '<div class="row" style="margin-top:6px"><div class="grow"><div class="t">'+esc(x.user)+'</div><div class="s">'+(x.resp?esc(x.resp)+' · ':'')+(x.tel?esc(x.tel)+' · ':'')+(x.email?esc(x.email):'sem email')+'</div></div><button class="btn sm sec" data-edt="'+k+'">✏️ Editar</button> <button class="btn sm sec" data-rep="'+k+'">🔄 Repor</button></div>';
   });
   h += '</div>';
   if(!tem) h += '<button class="btn sec" id="nadm" style="margin-bottom:10px">➕ Criar '+esc(uAdm)+'</button>';
@@ -148,7 +148,7 @@ function clubeEpocas(i){
   });
   $('app').innerHTML = h; ligaTopo(clubesLista);
   if($('nadm')) $('nadm').onclick = function(){ novoCliente({clube:c.clube, voltar:function(){ clubeEpocas(i); }}); };
-  document.querySelectorAll('[data-rep]').forEach(function(el){ el.onclick = function(){ var x = contas[+el.dataset.rep]; reporAdmin(c.clube, x.user, x.email, x.resp); }; });
+  document.querySelectorAll('[data-rep]').forEach(function(el){ el.onclick = function(){ var x = contas[+el.dataset.rep]; reporAdmin(c.clube, x.user, x.email, x.resp, x.tel); }; });
   document.querySelectorAll('[data-edt]').forEach(function(el){ el.onclick = function(){ editarAdmin(i, contas[+el.dataset.edt]); }; });
   document.querySelectorAll('[data-e]').forEach(function(el){ el.onclick = function(){ epocaUtilizadores(i, el.dataset.e, ep[el.dataset.e]); }; });
 }
@@ -215,27 +215,28 @@ function editarAdmin(i, x){
     '<div class="card"><label>Utilizador</label><input id="ed_u" readonly>' +
     '<label>Nome do clube</label><input id="ed_c" maxlength="80">' +
     '<label>Nome do responsável</label><input id="ed_r" maxlength="80">' +
+    '<label>Telemóvel do responsável</label><input id="ed_t" type="tel" inputmode="tel" maxlength="20">' +
     '<label>Email do responsável</label><input id="ed_m" type="email" maxlength="120">' +
     '<div class="err" id="ed_e"></div><button class="btn" id="ed_s">Guardar</button></div>';
   ligaTopo(volta);
-  $('ed_u').value = x.user; $('ed_c').value = c.clube; $('ed_r').value = x.resp||''; $('ed_m').value = x.email||'';
+  $('ed_u').value = x.user; $('ed_c').value = c.clube; $('ed_r').value = x.resp||''; $('ed_m').value = x.email||''; $('ed_t').value = x.tel||'';
   $('ed_s').onclick = async function(){
-    var cl = $('ed_c').value.trim(), rs = $('ed_r').value.trim(), em = $('ed_m').value.trim();
+    var cl = $('ed_c').value.trim(), rs = $('ed_r').value.trim(), em = $('ed_m').value.trim(), tl = $('ed_t').value.trim();
     if(!cl || !em){ $('ed_e').textContent = 'Indique o nome do clube e o email.'; return; }
     $('ed_s').disabled = true; $('ed_s').textContent = 'A guardar…';
-    var r = await api('adminUpdateAdmin', {alvo:x.user, clube:cl, responsavel:rs, email:em});
+    var r = await api('adminUpdateAdmin', {alvo:x.user, clube:cl, responsavel:rs, tel:tl, email:em});
     $('ed_s').disabled = false; $('ed_s').textContent = 'Guardar';
     if(!r.ok){ $('ed_e').textContent = ({email:'Email inválido.',forbidden:'Só se editam contas de Admin.',notfound:'Conta não encontrada.',invalid:'Sem permissão.'})[r.error] || 'Não foi possível guardar ('+(r.error||'erro')+').'; return; }
     S.clubes = null; await clubesLista();
   };
 }
-async function reporAdmin(clube, user, mail, nome){
+async function reporAdmin(clube, user, mail, nome, tel){
   var nova = passPadrao(clube);
   if(!confirm('Repor a palavra-passe de '+user+'?\n\nFica: '+nova+'\nNão mexe em mais nenhum utilizador.')) return;
   var r = await api('adminResetPass', {alvo:user, nova:nova});
   if(!r.ok){ alert(({notfound:'Esse Admin não foi encontrado.',forbidden:'Só se pode repor a palavra-passe do Admin do clube.',invalid:'Sem permissão.'})[r.error] || 'Não foi possível repor ('+(r.error||'erro')+').'); return; }
   S.clubes = null;
-  enviarAcesso(clube, user, nova, true, 'Palavra-passe reposta. Envie os dados ao Admin do clube.', mail||'', nome);
+  enviarAcesso(clube, user, nova, true, 'Palavra-passe reposta. Envie os dados ao Admin do clube.', mail||'', nome, tel);
 }
 function novoCliente(pre){
   pre = (pre && pre.clube) ? pre : null;
@@ -244,6 +245,7 @@ function novoCliente(pre){
     '<div class="card"><div class="s" style="margin-bottom:8px">Cada clube tem um <b>Admin</b>: a conta principal, a primeira a entrar. O Admin cria e envia os acessos aos diretores de escalão. O utilizador fica <b>Admin_nome do clube</b>.</div>' +
     '<label>Nome do clube</label><input id="nc" maxlength="80"'+(pre?' readonly':'')+'>' +
     '<label>Nome do responsável</label><input id="nr" maxlength="80">' +
+    '<label>Telemóvel do responsável</label><input id="nt" type="tel" inputmode="tel" maxlength="20" placeholder="9XX XXX XXX">' +
     '<label>Email do responsável</label><input id="nm" type="email" maxlength="120">' +
     '<label>Utilizador (Admin_nome do clube)</label><input id="nu" maxlength="60" autocapitalize="none">' +
     '<label>Palavra-passe (nome do clube + 123456)</label><div class="row"><input id="np" maxlength="60" class="grow"><button class="btn sm sec" id="ng" style="margin-bottom:6px">🔄</button></div>' +
@@ -260,16 +262,17 @@ function novoCliente(pre){
     if(!passMexida) $('np').value = passPadrao($('nc').value); };
   $('ns').onclick = async function(){
     var v = function(id){ return $(id).value.trim(); };
-    if(!v('nc')||!v('nr')||!v('nm')||!v('nu')||!v('np')){ $('ner').textContent = 'Preencha todos os campos.'; return; }
+    if(!v('nc')||!v('nr')||!v('nt')||!v('nm')||!v('nu')||!v('np')){ $('ner').textContent = 'Preencha todos os campos.'; return; }
     $('ns').disabled = true; $('ns').textContent = 'A criar…';
-    var r = await api('adminCreateClub', {clube:v('nc'), escalao:'Admin', responsavel:v('nr'), email:v('nm'), novoUser:v('nu'), novaPass:v('np')});
+    var r = await api('adminCreateClub', {clube:v('nc'), escalao:'Admin', responsavel:v('nr'), tel:v('nt'), email:v('nm'), novoUser:v('nu'), novaPass:v('np')});
     if(!r.ok){ $('ns').disabled = false; $('ns').textContent = 'Criar Admin e enviar acesso'; $('ner').textContent = ({exists:'Esse utilizador já existe. Se é o Admin que se esqueceu da palavra-passe, use o botão "repor palavra-passe". Se é outro clube, acrescente o escalão ao nome (por exemplo Admin_Clube_Sub13).',email:'Email inválido.',reserved:'Nome reservado.',missing:'Faltam dados.'})[r.error] || 'Não foi possível criar ('+(r.error||'erro')+').'; return; }
     S.clubes = null;
-    var nome = v('nc'), user = v('nu'), pass = v('np'), mail = v('nm'), resp = v('nr');
-    (pre ? clubesLista : home)(); enviarAcesso(nome, user, pass, true, r.emailSent ? 'Clube criado. O email seguiu para '+mail+'.' : 'Clube criado, mas o email não seguiu. Envie por WhatsApp.', mail, resp);
+    var nome = v('nc'), user = v('nu'), pass = v('np'), mail = v('nm'), resp = v('nr'), tel = v('nt');
+    (pre ? clubesLista : home)(); enviarAcesso(nome, user, pass, true, r.emailSent ? 'Clube criado. O email seguiu para '+mail+'.' : 'Clube criado, mas o email não seguiu. Envie por WhatsApp.', mail, resp, tel);
   };
 }
-function enviarAcesso(clube, user, pass, admin, aviso, mail, nome){
+function waNum(t){ var d = String(t||'').replace(/[^0-9]/g,''); if(d.indexOf('00')===0) d = d.slice(2); if(d.length===9) d = '351'+d; return d; }
+function enviarAcesso(clube, user, pass, admin, aviso, mail, nome, tel){
   var msg = admin
    ? 'Olá'+(nome?' '+nome:'')+'! O clube '+clube+' já tem acesso à aplicação TeamHub.\n\nÉ o Admin do clube: o primeiro a entrar. Depois, em Definições › Acessos, cria e envia os acessos aos diretores de escalão, que começam a nova época.\n\n'+APP_URL+'\n\nUtilizador: '+user+'\nPalavra-passe: '+pass+'\n\nGuarde esta mensagem em local seguro.'
    : 'Olá'+(nome?' '+nome:'')+'! Os seus dados de acesso à aplicação TeamHub ('+clube+'):\n\n'+APP_URL+'\n\nUtilizador: '+user+'\nPalavra-passe: '+pass;
@@ -279,7 +282,7 @@ function enviarAcesso(clube, user, pass, admin, aviso, mail, nome){
     '<button class="btn" id="ew">💬 Enviar por WhatsApp</button><button class="btn sec" id="ee">✉️ Enviar por email</button><button class="btn sec" id="ec">📋 Copiar</button><button class="btn gh" id="ex">Fechar</button></div>';
   document.body.appendChild(m);
   var txt = function(){ return $('em').value; };
-  $('ew').onclick = function(){ window.open('https://wa.me/?text='+encodeURIComponent(txt()), '_blank'); };
+  $('ew').onclick = function(){ window.open('https://wa.me/'+waNum(tel)+'?text='+encodeURIComponent(txt()), '_blank'); };
   $('ee').onclick = function(){ window.location.href = 'mailto:'+encodeURIComponent(mail||'')+'?subject='+encodeURIComponent('TeamHub — Os seus dados de acesso')+'&body='+encodeURIComponent(txt()); };
   $('ec').onclick = async function(){ try{ await navigator.clipboard.writeText(txt()); $('ec').textContent = '✓ Copiado'; }catch(e){ $('em').select(); } };
   $('ex').onclick = function(){ m.remove(); };
