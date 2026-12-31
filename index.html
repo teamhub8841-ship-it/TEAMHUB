@@ -1548,7 +1548,7 @@ function renderComunicadoList(wrap){
           <button class="pill-btn pill-open" data-edit="${c.id}" style="flex:1;">Editar</button>
           <button class="pill-btn pill-send" data-send="${c.id}" style="flex:1;">Enviar</button>
         </div>
-        <div class="card-actions" style="margin-top:6px;"><button class="pill-btn pill-open" data-notif="${c.id}" style="flex:1;justify-content:center;">🔔 Enviar notificação</button></div>
+        <div class="card-actions" style="margin-top:6px;">${notifBtnHtml(c)}</div>
       </div>`).join('')}</div>`
       : `<div class="empty-state"><div class="big">📄</div><p>Ainda não há comunicados.<br>Carrega em “Novo comunicado” para criar o primeiro.</p></div>`}`;
   document.getElementById('comBack').onclick = ()=>{ comView = 'menu'; render(); };
@@ -1556,7 +1556,7 @@ function renderComunicadoList(wrap){
   wrap.querySelectorAll('[data-view]').forEach(b=> b.onclick = async ()=>{ const c = getComunicados().find(x=>x.id===b.dataset.view); if(c) openPosterPreview(await comPosterCanvas(c)); });
   wrap.querySelectorAll('[data-prt]').forEach(b=> b.onclick = async ()=>{ const c = getComunicados().find(x=>x.id===b.dataset.prt); if(c) printCanvasA4(await comPosterCanvas(c), c.title||'Comunicado'); });
   wrap.querySelectorAll('[data-edit]').forEach(b=> b.onclick = ()=> openComunicadoEditor(b.dataset.edit));
-  wrap.querySelectorAll('[data-notif]').forEach(b=> b.onclick = ()=>{ const c = getComunicados().find(x=>x.id===b.dataset.notif); if(c) openNotifSheet('comunicado', c.title || '', c.id); });
+  wrap.querySelectorAll('[data-notif]').forEach(b=> b.onclick = ()=>{ const c = getComunicados().find(x=>x.id===b.dataset.notif); if(c) openNotifSheet('comunicado', c.title || '', c.id, {item:c}); });
   wrap.querySelectorAll('[data-send]').forEach(b=> b.onclick = ()=>{
     const c = getComunicados().find(x=>x.id===b.dataset.send); if(c) openComShareSheet(c);
   });
@@ -2185,14 +2185,14 @@ function renderPlanoList(wrap){
           <button class="pill-btn pill-open" data-edit="${pl.id}" style="flex:1;">Editar</button>
           <button class="pill-btn pill-send" data-send="${pl.id}" style="flex:1;">Enviar</button>
         </div>
-        <div class="card-actions" style="margin-top:6px;"><button class="pill-btn pill-open" data-notif="${pl.id}" style="flex:1;justify-content:center;">🔔 Enviar notificação</button></div></div>`; }).join('')}</div>`
+        <div class="card-actions" style="margin-top:6px;">${notifBtnHtml(pl)}</div></div>`; }).join('')}</div>`
       : `<div class="empty-state"><div class="big">🗓️</div><p>Ainda não há planos semanais.<br>Carrega em “Novo plano semanal” para criar o primeiro.</p></div>`}`;
   document.getElementById('comBack').onclick = ()=>{ comView = 'menu'; render(); };
   document.getElementById('plNew').onclick = ()=> openPlanoEditor(null);
   wrap.querySelectorAll('[data-view]').forEach(b=> b.onclick = async ()=>{ const pl = getPlanos().find(x=>x.id===b.dataset.view); if(pl) openPosterPreview(await planPosterCanvas(pl)); });
   wrap.querySelectorAll('[data-prt]').forEach(b=> b.onclick = async ()=>{ const pl = getPlanos().find(x=>x.id===b.dataset.prt); if(pl) printCanvasA4(await planPosterCanvas(pl), 'Plano semanal'); });
   wrap.querySelectorAll('[data-edit]').forEach(b=> b.onclick = ()=> openPlanoEditor(b.dataset.edit));
-  wrap.querySelectorAll('[data-notif]').forEach(b=> b.onclick = ()=>{ const pl = getPlanos().find(x=>x.id===b.dataset.notif); if(pl) openNotifSheet('plano', 'Semana de ' + dm(pl.from) + ' a ' + dm(pl.to), pl.id); });
+  wrap.querySelectorAll('[data-notif]').forEach(b=> b.onclick = ()=>{ const pl = getPlanos().find(x=>x.id===b.dataset.notif); if(pl) openNotifSheet('plano', 'Semana de ' + dm(pl.from) + ' a ' + dm(pl.to), pl.id, {item:pl}); });
   wrap.querySelectorAll('[data-send]').forEach(b=> b.onclick = ()=>{ const pl = getPlanos().find(x=>x.id===b.dataset.send); if(pl) openPlanShareSheet(pl); });
   wrap.querySelectorAll('[data-del]').forEach(b=> b.onclick = async ()=>{
     if(!await confirmBox('Apagar plano?', 'Esta ação não pode ser desfeita.', 'Sim, apagar', true)) return;
@@ -2647,14 +2647,14 @@ function renderPJList(wrap){
           <button class="pill-btn pill-open" data-edit="${pl.id}" style="flex:1;">Editar</button>
           <button class="pill-btn pill-send" data-send="${pl.id}" style="flex:1;">Enviar</button>
         </div>
-        <div class="card-actions" style="margin-top:6px;"><button class="pill-btn pill-open" data-notif="${pl.id}" style="flex:1;justify-content:center;">🔔 Enviar notificação</button></div></div>`).join('')}</div>`
+        <div class="card-actions" style="margin-top:6px;">${notifBtnHtml(pl)}</div></div>`).join('')}</div>`
       : `<div class="empty-state"><div class="big">🧩</div><p>Ainda não há planos de jogo.<br>Carrega em “Novo plano de jogo” para criar o primeiro.</p></div>`}`;
   document.getElementById('comBack').onclick = ()=>{ comView = 'menu'; render(); };
   document.getElementById('pjNew').onclick = ()=> openPJEditor(null);
   wrap.querySelectorAll('[data-view]').forEach(b=> b.onclick = async ()=>{ const pl = getPJs().find(x=>x.id===b.dataset.view); if(pl) openPosterPreview(await pjPosterCanvas(pl)); });
   wrap.querySelectorAll('[data-prt]').forEach(b=> b.onclick = async ()=>{ const pl = getPJs().find(x=>x.id===b.dataset.prt); if(pl) printCanvasA4(await pjPosterCanvas(pl), 'Plano de jogo'); });
   wrap.querySelectorAll('[data-edit]').forEach(b=> b.onclick = ()=> openPJEditor(b.dataset.edit));
-  wrap.querySelectorAll('[data-notif]').forEach(b=> b.onclick = ()=>{ const pl = getPJs().find(x=>x.id===b.dataset.notif); if(pl) openNotifSheet('planojogo', pl.date ? 'Jogo de ' + formatDatePT(pl.date) : '', pl.id); });
+  wrap.querySelectorAll('[data-notif]').forEach(b=> b.onclick = ()=>{ const pl = getPJs().find(x=>x.id===b.dataset.notif); if(pl) openNotifSheet('planojogo', pl.date ? 'Jogo de ' + formatDatePT(pl.date) : '', pl.id, {item:pl}); });
   wrap.querySelectorAll('[data-send]').forEach(b=> b.onclick = ()=>{ const pl = getPJs().find(x=>x.id===b.dataset.send); if(pl) openPJShareSheet(pl); });
   wrap.querySelectorAll('[data-del]').forEach(b=> b.onclick = async ()=>{
     if(!await confirmBox('Apagar plano?', 'Esta ação não pode ser desfeita.', 'Sim, apagar', true)) return;
@@ -6170,7 +6170,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.31-j';
+const APP_VERSAO = 'v2026.12.31-k';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
@@ -7171,6 +7171,12 @@ async function pushDesativar(){
   showToast('Avisos desligados neste aparelho');
 }
 /* a equipa técnica avisa os outros aparelhos (em silêncio, sem atrasar nada) */
+/* botão "Enviar notificação": passa a "Notificação enviada" (amarelo) depois de enviar; continua a poder reenviar */
+function notifBtnHtml(it){
+  return it && it.notifEm
+    ? `<button class="pill-btn" data-notif="${it.id}" title="Já enviada. Toque para enviar de novo." style="flex:1;justify-content:center;background:#ffd400;color:#0b1b24;font-weight:800;">✅ Notificação enviada</button>`
+    : `<button class="pill-btn pill-open" data-notif="${it.id}" style="flex:1;justify-content:center;">🔔 Enviar notificação</button>`;
+}
 /* botão "Enviar notificação": escolhe-se quem recebe o aviso */
 function openNotifSheet(tipo, detalhe, ref, opts){
   const nomes = {comunicado:'comunicado', plano:'plano semanal', planojogo:'plano de jogo', convocatoria:'a convocatória'};
@@ -7194,7 +7200,10 @@ function openNotifSheet(tipo, detalhe, ref, opts){
     const r = await api('pushNotify', Object.assign(auth(), {tipo, detalhe: detalhe || '', ref: ref || '', para, eu:true}));
     if(!r || !r.ok) showToast('Não foi possível enviar o aviso', true);
     else if(r.repetido) showToast('Este aviso já foi enviado há instantes', true);
-    else avisoResumoSheet(r, opts && opts.titulo);
+    else{
+      if(opts && opts.item){ opts.item.notifEm = Date.now(); try{ await saveUserData(); }catch(e){} try{ render(); }catch(e){} }
+      avisoResumoSheet(r, opts && opts.titulo);
+    }
   };
 }
 function avisoResumoHtml(r){
