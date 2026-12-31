@@ -144,7 +144,7 @@ function uHtml(u, k){
   var pw = u.perfil==='pais'
     ? '<div class="s">Palavra-passe: guardada em código, não é visível</div>'
     : '<div class="s">Palavra-passe: <span class="pw" id="pw'+k+'">••••••••</span> <button class="btn sm sec" data-ver="'+k+'">👁 Ver</button></div>';
-  return '<div class="u"><div class="t">'+esc(u.username)+(u.principal?'<span class="tag y">Admin do clube</span>':'')+(u.atletaNome?'<span class="tag">atleta: '+esc(u.atletaNome)+'</span>':'')+'</div>'+
+  return '<div class="u"><div class="t">'+esc(u.username)+(u.principal?'<span class="tag y">Administrador do escalão</span>':'')+(u.atletaNome?'<span class="tag">atleta: '+esc(u.atletaNome)+'</span>':'')+'</div>'+
     pw + '<div class="s">'+(u.email?esc(u.email)+' · ':'')+'Último acesso: '+esc(u.ultimoAcesso||'nunca')+'</div>'+ ate +
     (u.perfil==='pais' ? '' : '<div style="margin-top:6px"><button class="btn sm sec" data-env="'+k+'">📲 Enviar acesso</button></div>')+'</div>';
 }
@@ -161,7 +161,7 @@ function epocaUtilizadores(i, ep, equipas){
 function escalaoUtilizadores(i, ep, equipas, e){
   var c = S.clubes[i], lista = [], h = topo('📁 '+esc(e.escalao)+' · '+esc(ep), function(){ epocaUtilizadores(i, ep, equipas); });
   h += '<div class="card"><div class="s">'+esc(c.clube)+' · '+e.atletas+' atleta'+(e.atletas===1?'':'s')+'</div>';
-  [['Admin e diretores', function(u){ return u.perfil!=='treinador' && u.perfil!=='pais'; }],
+  [['Administrador e diretores', function(u){ return u.perfil!=='treinador' && u.perfil!=='pais'; }],
    ['Treinadores', function(u){ return u.perfil==='treinador'; }],
    ['Pais', function(u){ return u.perfil==='pais'; }]].forEach(function(g){
     var us = e.utilizadores.filter(g[1]);
