@@ -722,7 +722,7 @@ function errMsg(code){
     weak:'A palavra-passe tem de ter pelo menos 6 caracteres.',
     wait:'Já enviámos uma palavra-passe temporária há pouco. Vê o email (e o spam) e tenta de novo daqui a 10 minutos.',
     atleta:'Não foi encontrado o atleta desta ficha. Grava o plantel e tenta de novo.',
-    expired:'Este acesso terminou (os acessos dos pais acabam a 15 de setembro). Fala com o clube para o renovar.',
+    expired:'O seu acesso terminou com o fim da época. Entre em contacto com o Responsável do Clube.',
     already:'Este atleta já tem um acesso de pais. Usa "Gerar nova palavra-passe".',
   };
   return m[code] || 'Ocorreu um erro. Tenta de novo.';
@@ -6115,7 +6115,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.31-d';
+const APP_VERSAO = 'v2026.12.31-e';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
