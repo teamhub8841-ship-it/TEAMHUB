@@ -5419,7 +5419,7 @@ function renderConvList(wrap){
             <button type="button" class="pill-btn pill-send" data-dup="${c.id}">Duplicar</button>
           </div>
           <div class="card-actions" style="margin-top:6px;">
-            <button type="button" class="pill-btn ${c.sharedAt?'pill-send':'pill-open'}" data-pais="${c.id}" style="flex:1;justify-content:center;">${c.sharedAt ? '🙈 Retirar dos pais' : '👪 Mostrar aos pais'}</button>
+            <button type="button" class="pill-btn pill-open" data-ver="${c.id}" style="flex:1;justify-content:center;">👁 Ver cartaz</button>
           </div>
         </div>`).join('')}</div>`}
   `;
@@ -5429,36 +5429,16 @@ function renderConvList(wrap){
     el.onclick = ()=> createConv(userData.convocatorias.find(x=>x.id === el.dataset.dup));
   });
   wrap.querySelectorAll('[data-del]').forEach(el=>{ el.onclick = ()=> confirmDeleteConv(el.dataset.del); });
-  wrap.querySelectorAll('[data-pais]').forEach(el=>{
+  wrap.querySelectorAll('[data-ver]').forEach(el=>{
     el.onclick = async ()=>{
-      const c = userData.convocatorias.find(x=>x.id === el.dataset.pais);
+      const c = userData.convocatorias.find(x=>x.id === el.dataset.ver);
       if(!c) return;
-      const mostrar = !c.sharedAt;
-      c.sharedAt = mostrar ? Date.now() : 0; c.updatedAt = Date.now(); c.autoPub = mostrar;
-      render();
-      try{ await saveUserData(); showToast(mostrar ? 'Os pais já podem ver esta convocatória' : 'Convocatória retirada da vista dos pais'); }
-      catch(e){ showToast('Falha ao guardar — verifica a ligação', true); }
+      const canvas = document.createElement('canvas'); canvas.width = POSTER_W; canvas.height = POSTER_H;
+      const crest = await loadCrest(), spons = await loadSponsorImgs();
+      drawPoster(canvas, posterData(c), crest, spons);
+      openPosterPreview(canvas);
     };
   });
-}
-
-/* publicação automática: 3 minutos depois da última alteração, a convocatória fica visível para os pais */
-const CONV_AUTO_MS = 3 * 60 * 1000;
-let convAutoBusy = false;
-async function convAutoPublicar(){
-  if(convAutoBusy || !userData || !currentUser || ehPais() || convSavePending) return;
-  const agora = Date.now();
-  const pend = (userData.convocatorias || []).filter(c=> c.autoPub && !c.sharedAt && c.date && convCount(c) > 0 && agora - (c.updatedAt || c.createdAt || 0) >= CONV_AUTO_MS);
-  if(!pend.length) return;
-  convAutoBusy = true;
-  try{
-    pend.forEach(c=>{ c.sharedAt = agora; c.updatedAt = agora; });
-    await saveUserData();
-    showToast('📣 Convocatória disponível para os pais');
-    if(currentTab === 'convocados' && !convEditId) render();
-    else setConvStatus('✓ Enviada aos pais');
-  }catch(e){ pend.forEach(c=>{ c.sharedAt = 0; }); }
-  convAutoBusy = false;
 }
 
 /* nova convocatória (em branco) ou duplicada (mesmos convocados e cargos, sem dia nem horas) */
@@ -5559,8 +5539,14 @@ function renderConvEditor(wrap, c){
     <div class="card conv-block poster-wrap">
       <div class="card-title">Cartaz</div>
       <canvas id="posterCanvas" width="${POSTER_W}" height="${POSTER_H}"></canvas>
-      <button type="button" class="btn btn-primary" id="cvShare">Enviar convocatória</button>
+      <button type="button" class="btn btn-secondary" id="cvShare">📤 Partilhar cartaz (imagem)</button>
       <div class="conv-status" id="cvStatus"></div>
+      <div class="field-label" style="margin-top:14px;">Enviar a</div>
+      <button type="button" class="btn btn-primary" id="cvEnvPais" ${c.sharedAt?'disabled':''}>👪 Enviar para pais</button>
+      <button type="button" class="btn btn-ghost" id="cvEnvPaisOk" disabled style="margin-top:6px;${c.sharedAt?'color:#5fd08a;':'opacity:.45;'}">${c.sharedAt?'✅ Enviado aos pais':'Enviado'}</button>
+      <button type="button" class="btn btn-primary" id="cvEnvStaff" style="margin-top:12px;" ${c.enviadoStaff?'disabled':''}>📋 Enviar a diretores e treinadores</button>
+      <button type="button" class="btn btn-ghost" id="cvEnvStaffOk" disabled style="margin-top:6px;${c.enviadoStaff?'color:#5fd08a;':'opacity:.45;'}">${c.enviadoStaff?'✅ Enviado a diretores e treinadores':'Enviado'}</button>
+      ${c.sharedAt?'<button type="button" class="btn btn-ghost" id="cvRetPais" style="margin-top:6px;font-size:13px;">🙈 Retirar dos pais</button>':''}
     </div>
 
     <div class="card conv-block poster-wrap">
@@ -5628,6 +5614,28 @@ function renderConvEditor(wrap, c){
   document.getElementById('cvAll').onclick = ()=> setAll(true);
   document.getElementById('cvNone').onclick = ()=> setAll(false);
   document.getElementById('cvShare').onclick = openShareConvSheet;
+  const convEnviar = async (campo, para, titulo)=>{
+    const cc = getConv(); if(!cc || cc[campo]) return;
+    clearTimeout(convSaveTimer); convSavePending = false;
+    cc[campo] = Date.now(); cc.updatedAt = cc[campo];
+    try{ await saveUserData(); }
+    catch(e){ cc[campo] = 0; showToast('Falha ao guardar — verifica a ligação', true); return; }
+    render();
+    const r = await api('pushNotify', Object.assign(auth(), {tipo:'convocatoria', detalhe: cc.date ? 'Jogo de ' + formatDatePT(cc.date) : '', ref: cc.id, para, eu:true}));
+    if(!r || !r.ok) showToast('Guardado, mas não foi possível enviar o aviso', true);
+    else if(r.repetido) showToast(titulo);
+    else avisoResumoSheet(r, titulo);
+  };
+  document.getElementById('cvEnvPais').onclick = ()=> convEnviar('sharedAt', ['pais'], '✅ Enviado aos pais');
+  document.getElementById('cvEnvStaff').onclick = ()=> convEnviar('enviadoStaff', ['treinador','diretor'], '✅ Enviado a diretores e treinadores');
+  const ret = document.getElementById('cvRetPais');
+  if(ret) ret.onclick = async ()=>{
+    if(!(await confirmBox('Retirar dos pais?', 'Os pais deixam de ver esta convocatória. Pode voltar a enviá-la quando quiser.', 'Retirar', true))) return;
+    const cc = getConv(); if(!cc) return;
+    cc.sharedAt = 0; cc.updatedAt = Date.now();
+    try{ await saveUserData(); showToast('Convocatória retirada da vista dos pais'); }catch(e){ showToast('Falha ao guardar — verifica a ligação', true); }
+    render();
+  };
   paintSigDocs();
   document.getElementById('sigAttach').onclick = ()=> document.getElementById('sigFile').click();
   document.getElementById('sigFile').onchange = async e=>{
@@ -5831,14 +5839,13 @@ function openShareSigSheet(){
 
 /* depois de partilhar: a convocatória fica guardada na lista e oferece-se criar outra */
 async function afterConvShared(c){
-  c.sharedAt = Date.now(); c.updatedAt = c.sharedAt;
   clearTimeout(convSaveTimer); convSavePending = false;
-  let _gravou = true;
-  try{ await saveUserData(); }catch(e){ _gravou = false; showToast('Falha ao guardar — verifica a ligação', true); }
-  if(_gravou) pushAvisar('convocatoria', c.date ? 'Jogo de ' + formatDatePT(c.date) : '', c.id);
+  try{ await saveUserData(); }catch(e){ showToast('Falha ao guardar — verifica a ligação', true); }
+  const _resp = null;
   openSheetRaw(`
     <h2>Convocatória guardada ✓</h2>
     <p style="color:var(--muted);font-size:14px;line-height:1.55;margin-top:-6px;"><b>${c.escalao ? escapeHtml(c.escalao) : 'Sem escalão'} · ${c.date ? formatDatePT(c.date) : 'Sem data'}</b> ficou guardada na lista de convocatórias. Queres criar outra?</p>
+    ${_resp && _resp.ok && !_resp.repetido ? avisoResumoHtml(_resp) : ''}
     <div class="stack" style="margin-top:6px;">
       <button class="btn btn-primary" id="cvAfterNew">+ Nova convocatória</button>
       <button class="btn btn-secondary" id="cvAfterDup">Duplicar esta (mesmos convocados)</button>
@@ -6115,7 +6122,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.31-e';
+const APP_VERSAO = 'v2026.12.31-h';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
@@ -7117,8 +7124,8 @@ async function pushDesativar(){
 }
 /* a equipa técnica avisa os outros aparelhos (em silêncio, sem atrasar nada) */
 /* botão "Enviar notificação": escolhe-se quem recebe o aviso */
-function openNotifSheet(tipo, detalhe, ref){
-  const nomes = {comunicado:'comunicado', plano:'plano semanal', planojogo:'plano de jogo'};
+function openNotifSheet(tipo, detalhe, ref, opts){
+  const nomes = {comunicado:'comunicado', plano:'plano semanal', planojogo:'plano de jogo', convocatoria:'a convocatória'};
   openSheetRaw(`
     <h2>🔔 Enviar notificação</h2>
     <div class="card-sub" style="line-height:1.5;margin-bottom:10px;">Aviso no telemóvel sobre este ${nomes[tipo]||'documento'}${detalhe ? ' (<b>' + escapeHtml(detalhe) + '</b>)' : ''}. Escolhe quem o recebe:</div>
@@ -7135,11 +7142,29 @@ function openNotifSheet(tipo, detalhe, ref){
     const para = Array.from(document.querySelectorAll('.ntf-op input:checked')).map(i=>i.value);
     if(!para.length){ showToast('Escolhe pelo menos um grupo', true); return; }
     closeSheet();
-    const r = await api('pushNotify', Object.assign(auth(), {tipo, detalhe: detalhe || '', ref: ref || '', para}));
+    if(opts && opts.antes){ try{ await opts.antes(); }catch(e){ return; } }
+    const r = await api('pushNotify', Object.assign(auth(), {tipo, detalhe: detalhe || '', ref: ref || '', para, eu:true}));
     if(!r || !r.ok) showToast('Não foi possível enviar o aviso', true);
     else if(r.repetido) showToast('Este aviso já foi enviado há instantes', true);
-    else showToast(r.enviados ? '🔔 Aviso enviado a ' + r.enviados + ' aparelho' + (r.enviados === 1 ? '' : 's') : 'Ninguém neste grupo tem os avisos ativos ainda');
+    else avisoResumoSheet(r, opts && opts.titulo);
   };
+}
+function avisoResumoHtml(r){
+  const nm = {treinador:'🧢 Treinadores', diretor:'📋 Diretores', pais:'👪 Pais'};
+  const rs = r.resumo || {};
+  const linhas = ['treinador','diretor','pais'].filter(g=> rs[g] && rs[g].total > 0).map(g=>{
+    const x = rs[g], falta = x.total - x.avisos;
+    return `<div style="display:flex;justify-content:space-between;gap:8px;margin:6px 0;"><span>${nm[g]}</span><span><b>${x.avisos}</b> de ${x.total}${falta>0 ? ` <span style="color:#ffb14a;">· ${falta} sem avisos ativos</span>` : ' <span style="color:#5fd08a;">✓</span>'}</span></div>`;
+  }).join('');
+  return `<div class="card-sub" style="line-height:1.5;margin-bottom:8px;">${r.enviados ? 'Aviso enviado a <b>' + r.enviados + '</b> aparelho' + (r.enviados === 1 ? '' : 's') + '.' : 'Ninguém neste grupo tem os avisos ativos ainda.'}</div>
+    ${linhas ? `<div class="card" style="padding:10px 12px;">${linhas}</div><div class="card-sub" style="margin-top:8px;line-height:1.5;">Quem está "sem avisos ativos" não recebeu a notificação: tem de abrir a app, aceitar os avisos no telemóvel e não os ter desligado nas definições.</div>` : ''}`;
+}
+function avisoResumoSheet(r, titulo){
+  openSheetRaw(`
+    <h2>${escapeHtml(titulo || '🔔 Aviso enviado')}</h2>
+    ${avisoResumoHtml(r)}
+    <div class="stack" style="margin-top:8px;"><button type="button" class="btn btn-primary" id="ntfOk">OK</button></div>`);
+  document.getElementById('ntfOk').onclick = closeSheet;
 }
 function pushAvisar(tipo, detalhe, ref){
   try{
