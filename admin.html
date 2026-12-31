@@ -105,7 +105,7 @@ function ligaTopo(voltar){ $('bq').onclick = sair; if(voltar) $('bk').onclick = 
 function home(){
   $('app').innerHTML = logoHtml() + '<div class="row" style="margin-bottom:6px"><div class="grow"></div><button class="btn sm gh" id="bq">Sair</button></div>' +
     '<div class="card click" id="m1"><div class="row"><div class="big">🏟️</div><div class="grow"><div class="t">Clubes</div><div class="s">Pastas por clube e época, com utilizadores e palavras-passe</div></div></div></div>' +
-    '<div class="card click" id="m2"><div class="row"><div class="big">➕</div><div class="grow"><div class="t">Novo cliente</div><div class="s">Criar clube e enviar o primeiro acesso ao responsável</div></div></div></div>' +
+    '<div class="card click" id="m2"><div class="row"><div class="big">➕</div><div class="grow"><div class="t">Novo cliente</div><div class="s">Criar Admin e enviar o primeiro acesso ao responsável</div></div></div></div>' +
     '<div class="card click" id="m3"><div class="row"><div class="big">🐞</div><div class="grow"><div class="t">Erros da app</div><div class="s">O que correu mal nos telemóveis dos utilizadores</div></div></div></div>';
   $('bq').onclick = sair; $('m1').onclick = clubesLista; $('m2').onclick = novoCliente; $('m3').onclick = errosLista;
 }
@@ -135,14 +135,20 @@ function clubeEpocas(i){
   var h = topo('📁 '+esc(c.clube), clubesLista);
   var uAdm = 'Admin_'+nomeSemEspacos(c.clube), tem = null;
   c.equipas.forEach(function(e){ (e.utilizadores||[]).concat([{username:e.conta}]).forEach(function(u){ if(!tem && String(u.username||'').toLowerCase()===uAdm.toLowerCase()) tem = u; }); });
-  h += tem
-    ? '<button class="btn" id="nadm" style="margin-bottom:10px">🔄 Repor palavra-passe de '+esc(tem.username)+'</button>'
-    : '<button class="btn" id="nadm" style="margin-bottom:10px">➕ Criar '+esc(uAdm)+'</button>';
+  var contas = [], vistas = {};
+  c.equipas.forEach(function(e){ if(e.conta && !vistas[e.conta]){ vistas[e.conta] = 1; contas.push({user:e.conta, esc:e.escalao}); } });
+  h += '<div class="card"><div class="t">🔑 Administrador do clube</div><div class="s" style="margin-bottom:6px">Se se esqueceram da palavra-passe, reponha aqui. Só repõe a conta escolhida; não mexe em mais ninguém.</div>';
+  contas.forEach(function(x, k){
+    h += '<div class="row" style="margin-top:6px"><div class="grow"><div class="t">'+esc(x.user)+'</div><div class="s">'+esc(x.esc)+'</div></div><button class="btn sm sec" data-rep="'+k+'">🔄 Repor</button></div>';
+  });
+  h += '</div>';
+  if(!tem) h += '<button class="btn sec" id="nadm" style="margin-bottom:10px">➕ Criar '+esc(uAdm)+'</button>';
   chaves.forEach(function(k){
     h += '<div class="card click" data-e="'+esc(k)+'"><div class="row"><div class="big">📅</div><div class="grow"><div class="t">Época '+esc(k)+'</div><div class="s">'+ep[k].length+' escalã'+(ep[k].length===1?'o':'es')+': '+ep[k].map(function(e){ return esc(e.escalao); }).join(' · ')+'</div></div></div></div>';
   });
   $('app').innerHTML = h; ligaTopo(clubesLista);
-  $('nadm').onclick = tem ? function(){ reporAdmin(c.clube, tem.username, tem.email); } : function(){ novoCliente({clube:c.clube, voltar:function(){ clubeEpocas(i); }}); };
+  if($('nadm')) $('nadm').onclick = function(){ novoCliente({clube:c.clube, voltar:function(){ clubeEpocas(i); }}); };
+  document.querySelectorAll('[data-rep]').forEach(function(el){ el.onclick = function(){ var x = contas[+el.dataset.rep]; var u = null; c.equipas.forEach(function(e){ if(e.conta===x.user) (e.utilizadores||[]).forEach(function(w){ if(w.username===x.user) u = w; }); }); reporAdmin(c.clube, x.user, u && u.email); }; });
   document.querySelectorAll('[data-e]').forEach(function(el){ el.onclick = function(){ epocaUtilizadores(i, el.dataset.e, ep[el.dataset.e]); }; });
 }
 function uHtml(u, k){
@@ -219,7 +225,7 @@ function novoCliente(pre){
     '<label>Email do responsável</label><input id="nm" type="email" maxlength="120">' +
     '<label>Utilizador (Admin_nome do clube)</label><input id="nu" maxlength="60" autocapitalize="none">' +
     '<label>Palavra-passe (nome do clube + 123456)</label><div class="row"><input id="np" maxlength="60" class="grow"><button class="btn sm sec" id="ng" style="margin-bottom:6px">🔄</button></div>' +
-    '<div class="err" id="ner"></div><button class="btn" id="ns">Criar clube</button></div>';
+    '<div class="err" id="ner"></div><button class="btn" id="ns">Criar Admin e enviar acesso</button><div class="s" style="margin-top:6px">Depois de criar, abre a mensagem com o endereço https://teamhub.pt, o utilizador e a palavra-passe, pronta a enviar por WhatsApp ou email.</div></div>';
   ligaTopo(voltaPara);
   $('np').value = pre ? passPadrao(pre.clube) : ''; var mexido = false, passMexida = false;
   $('np').oninput = function(){ passMexida = true; };
@@ -235,7 +241,7 @@ function novoCliente(pre){
     if(!v('nc')||!v('nm')||!v('nu')||!v('np')){ $('ner').textContent = 'Preencha todos os campos.'; return; }
     $('ns').disabled = true; $('ns').textContent = 'A criar…';
     var r = await api('adminCreateClub', {clube:v('nc'), escalao:'Admin', email:v('nm'), novoUser:v('nu'), novaPass:v('np')});
-    if(!r.ok){ $('ns').disabled = false; $('ns').textContent = 'Criar clube'; $('ner').textContent = ({exists:'Esse utilizador já existe. Se é o Admin que se esqueceu da palavra-passe, use o botão "repor palavra-passe". Se é outro clube, acrescente o escalão ao nome (por exemplo Admin_Clube_Sub13).',email:'Email inválido.',reserved:'Nome reservado.',missing:'Faltam dados.'})[r.error] || 'Não foi possível criar ('+(r.error||'erro')+').'; return; }
+    if(!r.ok){ $('ns').disabled = false; $('ns').textContent = 'Criar Admin e enviar acesso'; $('ner').textContent = ({exists:'Esse utilizador já existe. Se é o Admin que se esqueceu da palavra-passe, use o botão "repor palavra-passe". Se é outro clube, acrescente o escalão ao nome (por exemplo Admin_Clube_Sub13).',email:'Email inválido.',reserved:'Nome reservado.',missing:'Faltam dados.'})[r.error] || 'Não foi possível criar ('+(r.error||'erro')+').'; return; }
     S.clubes = null;
     var nome = v('nc'), user = v('nu'), pass = v('np'), mail = v('nm');
     (pre ? clubesLista : home)(); enviarAcesso(nome, user, pass, true, r.emailSent ? 'Clube criado. O email seguiu para '+mail+'.' : 'Clube criado, mas o email não seguiu. Envie por WhatsApp.', mail);
