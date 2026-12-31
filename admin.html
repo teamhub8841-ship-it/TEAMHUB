@@ -137,11 +137,12 @@ function clubeEpocas(i){
   c.equipas.forEach(function(e){ (e.utilizadores||[]).concat([{username:e.conta}]).forEach(function(u){ if(!tem && String(u.username||'').toLowerCase()===uAdm.toLowerCase()) tem = u; }); });
   var contas = [], vistas = {};
   c.equipas.forEach(function(e){ if(e.conta && !vistas[e.conta]){ vistas[e.conta] = 1; var pu = null; (e.utilizadores||[]).forEach(function(w){ if(w.username===e.conta) pu = w; }); contas.push({user:e.conta, esc:e.escalao, email:pu?pu.email:'', resp:pu?pu.atletaNome:'', tel:pu?pu.tel:''}); } });
-  h += '<div class="card"><div class="t">🔑 Administrador do clube</div><div class="s" style="margin-bottom:6px">Se se esqueceram da palavra-passe, reponha aqui. Só repõe a conta escolhida; não mexe em mais ninguém.</div>';
+  contas = contas.filter(function(x){ return String(x.user).toLowerCase()===uAdm.toLowerCase(); });
+  if(contas.length) h += '<div class="card"><div class="t">🔑 Administrador do clube</div><div class="s" style="margin-bottom:6px">Se se esqueceram da palavra-passe, reponha aqui. Só repõe a conta escolhida; não mexe em mais ninguém.</div>';
   contas.forEach(function(x, k){
     h += '<div class="row" style="margin-top:6px"><div class="grow"><div class="t">'+esc(x.user)+'</div><div class="s">'+(x.resp?esc(x.resp)+' · ':'')+(x.tel?esc(x.tel)+' · ':'')+(x.email?esc(x.email):'sem email')+'</div></div><button class="btn sm sec" data-edt="'+k+'">✏️ Editar</button> <button class="btn sm sec" data-rep="'+k+'">🔄 Repor</button></div>';
   });
-  h += '</div>';
+  if(contas.length) h += '</div>';
   if(!tem) h += '<button class="btn sec" id="nadm" style="margin-bottom:10px">➕ Criar '+esc(uAdm)+'</button>';
   chaves.forEach(function(k){
     h += '<div class="card click" data-e="'+esc(k)+'"><div class="row"><div class="big">📅</div><div class="grow"><div class="t">Época '+esc(k)+'</div><div class="s">'+ep[k].length+' escalã'+(ep[k].length===1?'o':'es')+': '+ep[k].map(function(e){ return esc(e.escalao); }).join(' · ')+'</div></div></div></div>';
