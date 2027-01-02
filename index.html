@@ -3011,7 +3011,7 @@ function fichaCampos(p){
     ['Informações do atleta','⚽',[
       ['altura','Altura (cm)',T,{attrs:'inputmode="decimal" maxlength="5"'}],['peso','Peso (kg)',T,{attrs:'inputmode="decimal" maxlength="5"'}],
       ['@imc','IMC (calculado)'],['posicao','Posição que ocupa','sel',{opts:['Guarda-redes','Defesa','Médio','Avançado']}],
-      ['pe','Jogo de pé / mão forte','sel',{opts:['Direito','Esquerdo','Ambos']}],['licenca','N.º de licença (uso interno)',T],['isento','Mensalidade (— = paga normalmente)','sel',{opts:['ISENTO']}],
+      ['pe','Jogo de pé / mão forte','sel',{opts:['Direito','Esquerdo','Ambos']}],['licenca','N.º de licença (uso interno)',T],
       ['tamanho','Tamanho do equipamento',T],['@y',''],
       ['saude','Saúde (alergias, medicação, cuidados)','area',{full:1}]]],
     ['Morada e contactos','🏠',[
@@ -5016,6 +5016,7 @@ function openNewMensalidadeSheet(){
     <h2>Nova mensalidade</h2>
     <div class="field-label">Jogador</div>
     <select id="mPlayer">${userData.players.map(p=>`<option value="${p.id}">${escapeHtml(p.name)}${ehIsento(p)?' (isento)':''}</option>`).join('')}</select>
+    <button type="button" class="ghost-btn" id="mIsento" style="width:100%;margin-top:8px;padding:9px 6px;font-size:13px;font-weight:700;"></button>
     <div class="field-label">Data de pagamento</div>
     <input type="date" id="mDate" value="${todayISO()}">
     <div class="field-label">Meses a pagar (época ${escapeHtml(getEpoca())})</div>
@@ -5074,7 +5075,20 @@ function openNewMensalidadeSheet(){
     const l = livres(); if(l[0]) sel[l[0].key] = true;
     paint();
   };
-  document.getElementById('mPlayer').onchange = ()=>{ Object.keys(sel).forEach(k=>delete sel[k]); totalManual = false; const l = livres(); if(l[0]) sel[l[0].key] = true; paintIniSel(); paint(); };
+  const paintIsento = ()=>{
+    const pl = curPlayer(), on = ehIsento(pl), b = document.getElementById('mIsento');
+    b.textContent = on ? '✅ ISENTO (tocar para retirar)' : 'ISENTO';
+    b.style.background = on ? '#7a5cc7' : ''; b.style.color = on ? '#fff' : ''; b.style.borderColor = on ? '#7a5cc7' : '';
+    const op = document.querySelector('#mPlayer option:checked'); if(op && pl.name) op.textContent = pl.name + (on ? ' (isento)' : '');
+  };
+  paintIsento();
+  document.getElementById('mIsento').onclick = async ()=>{
+    const pl = curPlayer(); if(!pl.id) return;
+    if(ehIsento(pl)) delete pl.isento; else pl.isento = 'ISENTO';
+    paintIsento();
+    try{ await saveUserData(); showToast(ehIsento(pl) ? pl.name+': ISENTO' : pl.name+': isento retirado'); }catch(e){ showToast('Falha ao guardar — verifica a ligação', true); }
+  };
+  document.getElementById('mPlayer').onchange = ()=>{ Object.keys(sel).forEach(k=>delete sel[k]); totalManual = false; const l = livres(); if(l[0]) sel[l[0].key] = true; paintIniSel(); paintIsento(); paint(); };
   document.getElementById('mValor').oninput = ()=>{ totalManual = false; recalc(); };
   document.getElementById('mAmount').oninput = ()=>{ totalManual = true; };
   document.getElementById('mAll').onclick = ()=>{ Object.keys(sel).forEach(k=>delete sel[k]); livres().forEach(x=>sel[x.key]=true); totalManual = false; paint(); };
@@ -6206,7 +6220,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2027.01.02-c';
+const APP_VERSAO = 'v2027.01.02-d';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
