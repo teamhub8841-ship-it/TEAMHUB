@@ -1077,6 +1077,7 @@ function enterApp(){
   render();
   if(!ehPais()){ checkBirthdaysOnOpen(); checkFridaySummaryOnOpen(); }
   if(!isAdminSession && !ehPais()) setTimeout(avisoPrivacidadeSeNovo, 600);
+  if(!isAdminSession && !ehPais() && !ehTreinador()) setTimeout(()=>{ migrarDocsR2().catch(e=>console.error(e)); }, 4000);
 }
 
 document.getElementById('btnSettings').onclick = ()=>{ goTo(ehPais() ? 'minhaConta' : 'definicoes'); };
@@ -2918,6 +2919,41 @@ function fotoFromFile(f){
     img.src = url;
   });
 }
+/* Documentos no R2 (Clube / Época / Escalão / Atleta): na ficha fica só a referência (k). Se o R2 não responder, fica como dantes. */
+async function docSobeR2(p, d){
+  if(!d || !d.data || d.k || !p || !p.id) return false;
+  try{
+    const r = await api('docPut', Object.assign(auth(), {playerId:p.id, docId:d.id, name:d.name, type:d.type, data:d.data}));
+    if(r && r.ok && r.k){ d.k = r.k; d.size = r.size || 0; delete d.data; return true; }
+    docR2Erro = (r && r.error) || 'erro';
+  }catch(e){ docR2Erro = 'erro'; }
+  return false;
+}
+let docR2Erro = '';
+async function abrirDocAtleta(p, d, titulo){
+  if(!d) return;
+  if(d.data || !d.k){ openSignedDoc(d, titulo); return; }
+  const r = await api('docGet', Object.assign(auth(), {playerId:p.id, id:d.id}));
+  if(!r || !r.ok || !r.data){ showToast('Não foi possível abrir o ficheiro. Tente outra vez.', true); return; }
+  openSignedDoc(Object.assign({}, d, {data:r.data}), titulo);
+}
+/* passa para o R2 os documentos antigos que ainda estão dentro dos dados (uma vez por sessão, só direção) */
+let _migDocs = false;
+async function migrarDocsR2(){
+  if(_migDocs || !currentUser || isAdminSession || ehPais() || ehTreinador()) return;
+  _migDocs = true;
+  const todos = (userData.players||[]).concat(getArquivo());
+  let n = 0;
+  for(const p of todos){
+    for(const d of (p.docs||[])){
+      if(!d.data || d.k || !d.type) continue;
+      if(_fichaDirty) return;
+      if(await docSobeR2(p, d)) n++;
+      else if(docR2Erro==='noR2' || docR2Erro==='network' || docR2Erro==='storage') { if(n) break; return; }
+    }
+  }
+  if(n){ try{ await saveUserData(); showToast(n+' documento'+(n>1?'s':'')+' passaram para o arquivo seguro'); }catch(e){ console.error(e); } }
+}
 function anexoToDoc(f, tipo){
   return new Promise((resolve, reject)=>{
     const by = ehPais() ? 'pais' : ((session && session.username) || ''), id = 'd'+Date.now()+Math.random().toString(36).slice(2,6);
@@ -3234,16 +3270,18 @@ function fichaUploadsBind(p, body){
       if(p.docs.filter(d=>d.tipo===tipoAtual).length >= 4){ showToast('Máximo de 4 ficheiros por tipo', true); break; }
       try{
         const d = await anexoToDoc(f, tipoAtual);
-        if(JSON.stringify(userData).length + d.data.length > 9000000){ showToast('A app está quase sem espaço. Apague documentos antigos.', true); break; }
+        if(!await docSobeR2(p, d) && JSON.stringify(userData).length + d.data.length > 9000000){ showToast('A app está quase sem espaço. Apague documentos antigos.', true); break; }
         p.docs.push(d);
       }catch(err){ showToast(err.message||'Falha ao anexar', true); }
     }
     await refresh('Ficheiro guardado');
   };
-  body.querySelectorAll('[data-dv]').forEach(b=> b.onclick = ()=>{ const d = p.docs.find(x=>x.id===b.dataset.dv); openSignedDoc(d, (DOC_TIPOS.find(t=>t[0]===d.tipo)||[])[2]); });
+  body.querySelectorAll('[data-dv]').forEach(b=> b.onclick = ()=>{ const d = p.docs.find(x=>x.id===b.dataset.dv); abrirDocAtleta(p, d, (DOC_TIPOS.find(t=>t[0]===d.tipo)||[])[2]); });
   body.querySelectorAll('[data-dd]').forEach(b=> b.onclick = async ()=>{
     if(!guardaAntes()) return;
     if(!await confirmBox('Apagar ficheiro?', 'O ficheiro deixa de estar guardado neste atleta.', 'Sim, apagar', true)) return;
+    const dx = p.docs.find(x=>x.id===b.dataset.dd);
+    if(dx && dx.k){ try{ await api('docDel', Object.assign(auth(), {playerId:p.id, id:dx.id})); }catch(e){} }
     p.docs = p.docs.filter(x=>x.id!==b.dataset.dd); await refresh('Ficheiro apagado');
   });
   const ev = document.getElementById('fdExVal'); if(ev) ev.onchange = ()=>{ p.exameValidade = ev.value; };
@@ -3256,7 +3294,7 @@ function fichaDocs(p, body){
   body.innerHTML = `<div class="fc-note">Arquivo de tudo o que foi enviado para este atleta. Para enviar ficheiros, use o separador Dados.</div>` +
     (grupos.length ? grupos.map(g=>`<div class="card"><div class="card-title">${g[0][1]} ${g[0][2]}</div>${g[1].sort((a,b)=>b.ts-a.ts).map(d=>docLinhaHtml(p, d, false)).join('')}</div>`).join('')
       : '<div class="empty-state"><div class="big">📁</div><p>Ainda não há ficheiros guardados.</p></div>');
-  body.querySelectorAll('[data-dv]').forEach(b=> b.onclick = ()=>{ const d = p.docs.find(x=>x.id===b.dataset.dv); openSignedDoc(d, (DOC_TIPOS.find(t=>t[0]===d.tipo)||[])[2]); });
+  body.querySelectorAll('[data-dv]').forEach(b=> b.onclick = ()=>{ const d = p.docs.find(x=>x.id===b.dataset.dv); abrirDocAtleta(p, d, (DOC_TIPOS.find(t=>t[0]===d.tipo)||[])[2]); });
 }
 
 function renderPlantel(subhead, wrap, fab){
@@ -6220,7 +6258,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2027.01.02-d';
+const APP_VERSAO = 'v2027.01.02-e';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
@@ -7372,11 +7410,16 @@ async function paisPdfFicha(p){
   });
   const data = doc.output('datauristring');
   const nome = 'Ficha_enviada_' + todayISO() + '.pdf';
+  const docsAntes = (p.docs||[]).slice();
   const antigos = (p.docs||[]).filter(d=> d.tipo==='formulario' && d.by==='pais');
   p.docs = (p.docs||[]).filter(d=> !(d.tipo==='formulario' && d.by==='pais' && d.name===nome));
   const rest = p.docs.filter(d=> d.tipo==='formulario' && d.by==='pais').sort((a,b)=>b.ts-a.ts);
   rest.slice(3).forEach(x=>{ p.docs = p.docs.filter(d=>d.id!==x.id); });
-  p.docs.push({id:'d'+Date.now()+Math.random().toString(36).slice(2,6), tipo:'formulario', name:nome, type:'application/pdf', data, ts:Date.now(), by:'pais'});
+  const fd = {id:'d'+Date.now()+Math.random().toString(36).slice(2,6), tipo:'formulario', name:nome, type:'application/pdf', data, ts:Date.now(), by:'pais'};
+  await docSobeR2(p, fd);
+  p.docs.push(fd);
+  /* limpa no R2 as fichas antigas que saíram da lista */
+  for(const x of docsAntes){ if(x.k && !p.docs.some(y=>y.id===x.id)){ try{ await api('docDel', Object.assign(auth(), {playerId:p.id, id:x.id})); }catch(e){} } }
 }
 function renderPais(subhead, wrap, fab){
   fab.style.display = 'none';
