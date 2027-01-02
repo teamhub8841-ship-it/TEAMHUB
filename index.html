@@ -203,6 +203,11 @@ body.natal #thSnow{display:block;}
 .fc-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;padding:0 14px 14px;}
 .fc-grid>div{min-width:0;}
 .fc-grid .fc-full{grid-column:1 / -1;}
+.fc-cc{display:flex;gap:8px;align-items:center;}
+.fc-cc input{text-align:center;letter-spacing:2px;font-variant-numeric:tabular-nums;}
+.fc-cc input[data-ccp="n"]{flex:1 1 0;min-width:0;}
+.fc-cc input[data-ccp="d"]{flex:0 0 52px;width:52px;}
+.fc-cc input[data-ccp="l"]{flex:0 0 84px;width:84px;text-transform:uppercase;}
 .fc-grid input,.fc-grid select,.fc-grid textarea{width:100%;box-sizing:border-box;}
 .fc-calc{background:var(--bg-0);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:13px 14px;font-weight:800;color:var(--gold);min-height:46px;box-sizing:border-box;}
 .fc-aviso{font-size:12.5px;color:var(--muted);background:rgba(255,212,0,0.08);border:1px solid rgba(255,212,0,0.25);border-radius:10px;padding:9px 11px;margin-bottom:6px;line-height:1.4;}
@@ -2998,7 +3003,7 @@ function fichaCampos(p){
       ['birth','Data de nascimento',D],['@idade','Idade'],
       ['sexo','Sexo','sel',{opts:['Masculino','Feminino']}],['paisNasc','País de nascimento',T,{def:'Portugal'}],
       ['naturalidade','Naturalidade (freguesia / concelho)',T,{full:1}],
-      ['cc','Cartão de cidadão (n.º)',T],['ccVal','CC válido até',D],
+      ['cc','Cartão de cidadão (n.º)',T,{full:1}],['ccVal','CC válido até',D],['@x',''],
       ['nif','NIF',T,{attrs:'inputmode="numeric" maxlength="9"'}],['@x',''],
       ['passaporte','N.º de passaporte',T],['passVal','Passaporte válido até',D],
       ['titRes','N.º do título de residência',T],['titResVal','Título válido até',D],
@@ -3041,6 +3046,15 @@ function fichaDadosHtml(p){
       if(k==='@idade') return `<div class="${cls}"><div class="field-label">${label}</div><div class="fc-calc" id="fcIdade">${p.birth?exactAge(p.birth)+' anos':'—'}</div></div>`;
       if(k==='@imc') return `<div class="${cls}"><div class="field-label">${label}</div><div class="fc-calc" id="fcImc">${imcDe(p.altura,p.peso)||'—'}</div></div>`;
       if(k[0]==='@') return '<div></div>';
+      if(k==='cc'){
+        const m = String(p.cc==null?'':p.cc).replace(/\s+/g,'').match(/^(\d{8})(\d)([A-Za-z0-9]{3})$/);
+        const a = m ? m[1] : String(p.cc==null?'':p.cc).trim(), b = m ? m[2] : '', c = m ? m[3].toUpperCase() : '';
+        return `<div class="${cls}"><div class="field-label">${label}</div><div class="fc-cc">`+
+          `<input data-ccp="n" id="fd_cc" type="text" inputmode="numeric" maxlength="8" placeholder="12345678" value="${escapeHtml(a)}" aria-label="Número do cartão de cidadão (8 dígitos)">`+
+          `<input data-ccp="d" type="text" inputmode="numeric" maxlength="1" placeholder="0" value="${escapeHtml(b)}" aria-label="Dígito de controlo (1)">`+
+          `<input data-ccp="l" type="text" maxlength="3" placeholder="ZZ0" autocapitalize="characters" value="${escapeHtml(c)}" aria-label="Letras e dígito (3 caracteres)">`+
+          `</div></div>`;
+      }
       let ctl;
       if(tipo==='sel') ctl = `<select data-k="${k}"><option value="">—</option>${o.opts.map(x=>`<option ${p[k]===x?'selected':''}>${x}</option>`).join('')}</select>`;
       else if(tipo==='area') ctl = `<textarea data-k="${k}" rows="3">${v(k)}</textarea>`;
@@ -3058,6 +3072,16 @@ function fichaDadosCommit(p, body){
   const nif = val('nif'); if(nif && !nifOk(nif)){ showToast('NIF inválido: confirma os 9 números', true); return false; }
   for(const k of ['email','paiEmail','maeEmail','encEmail','repEmail']){ const e = val(k); if(e && !/^\S+@\S+\.\S+$/.test(e)){ showToast('Email inválido: '+e, true); return false; } }
   const cp = val('codPostal'); if(cp && !/^\d{4}-\d{3}$/.test(cp)){ showToast('Código postal no formato 0000-000', true); return false; }
+  const ccN = body.querySelector('[data-ccp="n"]');
+  if(ccN){
+    const g = t=> (body.querySelector('[data-ccp="'+t+'"]')||{value:''}).value.replace(/\s+/g,'');
+    const n = g('n'), d = g('d'), l = g('l').toUpperCase();
+    if(n && /^\d+$/.test(n) && n.length!==8){ showToast('Cartão de cidadão: o número tem 8 dígitos', true); return false; }
+    if(d && !/^\d$/.test(d)){ showToast('Cartão de cidadão: o espaço a seguir ao número é 1 dígito', true); return false; }
+    if(l && !/^[A-Z0-9]{3}$/.test(l)){ showToast('Cartão de cidadão: os últimos 3 espaços (ex.: ZZ4)', true); return false; }
+    const junto = [n,d,l].filter(Boolean).join(' ');
+    if(!(junto==='' && p.cc==null)) p.cc = junto;
+  }
   body.querySelectorAll('[data-k]').forEach(e=>{
     let x = e.value.trim();
     if(e.dataset.k==='peso' || e.dataset.k==='altura') x = x.replace(',','.');
@@ -3080,7 +3104,16 @@ function fichaDados(p, body){
   };
   body.addEventListener('input', e=>{ _fichaDirty = true; upd();
     if(e.target.dataset.k==='codPostal'){ const d = e.target.value.replace(/\D/g,'').slice(0,7); e.target.value = d.length>4 ? d.slice(0,4)+'-'+d.slice(4) : d; }
-    if(e.target.dataset.k==='nif') e.target.value = e.target.value.replace(/\D/g,'').slice(0,9); });
+    if(e.target.dataset.k==='nif') e.target.value = e.target.value.replace(/\D/g,'').slice(0,9);
+    const cp2 = e.target.dataset.ccp;
+    if(cp2){
+      const t = e.target;
+      if(cp2==='n') t.value = t.value.replace(/\D/g,'').slice(0,8);
+      else if(cp2==='d') t.value = t.value.replace(/\D/g,'').slice(0,1);
+      else t.value = t.value.replace(/[^A-Za-z0-9]/g,'').toUpperCase().slice(0,3);
+      const prox = {n:'d', d:'l'}[cp2];
+      if(prox && t.value.length===t.maxLength){ const nx = body.querySelector('[data-ccp="'+prox+'"]'); if(nx) nx.focus(); }
+    } });
   body.addEventListener('change', ()=>{ _fichaDirty = true; upd(); });
   body.querySelectorAll('[data-cp]').forEach(b=> b.onclick = ()=>{
     const m = {pai:['paiNome','paiTel','paiEmail','Pai'], mae:['maeNome','maeTel','maeEmail','Mãe'], enc:['encNome','encTel','encEmail','']}[b.dataset.cp];
@@ -6170,7 +6203,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2026.12.31-k';
+const APP_VERSAO = 'v2027.01.02-a';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
