@@ -2054,6 +2054,9 @@ function planText(pl){
       t += `📌 ${it.titulo||'Atividade'}\n`;
       if(it.start) t += `🕐 ${fmtHora(it.start)}${it.end ? ' às ' + fmtHora(it.end) : ''}\n`;
       if(it.nota) t += `${it.nota}\n`;
+    }else if(it.kind==='gr'){
+      t += `🧤 Treino de guarda-redes\n`;
+      if(it.start) t += `🕐 ${fmtHora(it.start)}${it.end ? ' às ' + fmtHora(it.end) : ''}\n`;
     }else if(it.kind==='jogo'){
       t += `🕐 ${fmtHora(it.start)}\n\n`;
       if(it.comp) t += `${it.comp}\n`;
@@ -2075,6 +2078,14 @@ function planBlock(it){
     if(it.start){ y += 54; rows.push({k:'time', t:hora, y}); }
     if(it.place){ y += 50; rows.push({k:'place', t:it.place, y}); }
     if(it.nota){ y += 46; rows.push({k:'nota', t:it.nota, y}); }
+    return {g:false, rows, h: y + 30};
+  }
+  if(it.kind === 'gr'){
+    const rows = [{k:'day', t:it.day, y:46}]; let y = 46;
+    y += 52; rows.push({k:'tit', t:'TREINO DE GUARDA-REDES', y});
+    const hora = fmtHora(it.start) + (it.start && it.end ? ' às ' + fmtHora(it.end) : '');
+    if(it.start){ y += 54; rows.push({k:'time', t:hora, y}); }
+    if(it.place){ y += 50; rows.push({k:'place', t:it.place, y}); }
     return {g:false, rows, h: y + 30};
   }
   const g = it.kind === 'jogo';
@@ -2213,7 +2224,7 @@ function openPlanoEditor(id){
   const rg = defaultPlanRange();
   const pl = existing || {id:uid(), from:rg.from, to:rg.to, items:[], criadoPor:(session&&session.username)||'', createdAt:Date.now(), updatedAt:Date.now()};
   let inList = !!existing;
-  const lastPlace = ()=>{ const it = pl.items.slice().reverse().find(x=>x.kind!=='jogo' && x.kind!=='outra' && x.place); return it ? it.place : LOCAL_CASA; };
+  const lastPlace = ()=>{ const it = pl.items.slice().reverse().find(x=>x.kind!=='jogo' && x.kind!=='outra' && x.kind!=='gr' && x.place); return it ? it.place : LOCAL_CASA; };
   const dayOpts = (sel)=> DIAS_PT.map(d=>`<option ${d===sel?'selected':''}>${d}</option>`).join('');
 
   function rowHtml(it, i){
@@ -2235,6 +2246,19 @@ function openPlanoEditor(id){
       <input type="text" data-f="place" placeholder="Ex.: Restaurante, Clínica" value="${escapeHtml(it.place||'')}">
       <div class="field-label">Nota (opcional)</div>
       <input type="text" data-f="nota" placeholder="Ex.: Levar documento de identificação" value="${escapeHtml(it.nota||'')}">
+    </div>`;
+    if(it.kind==='gr') return `<div class="plan-row" data-i="${i}">
+      <div class="card-row" style="align-items:center;margin-bottom:6px;">
+        <div class="card-title" style="font-size:15px;">🧤 Treino de guarda-redes</div>
+        <button type="button" class="icon-btn del" data-rm="${i}" aria-label="Remover">✕</button>
+      </div>
+      <select data-f="day">${dayOpts(it.day)}</select>
+      <div class="plan-two">
+        <div><div class="field-label">Hora de início</div><input type="time" data-f="start" value="${escapeHtml(it.start||'')}"></div>
+        <div><div class="field-label">Hora de fim (opcional)</div><input type="time" data-f="end" value="${escapeHtml(it.end||'')}"></div>
+      </div>
+      <div class="field-label">Local (opcional)</div>
+      <input type="text" data-f="place" placeholder="Ex.: ${LOCAL_CASA}" value="${escapeHtml(it.place||'')}">
     </div>`;
     return `<div class="plan-row" data-i="${i}">
       <div class="card-row" style="align-items:center;margin-bottom:6px;">
@@ -2295,6 +2319,7 @@ function openPlanoEditor(id){
       <button type="button" class="ghost-btn" id="plAddT" style="justify-content:center;">+ Treino</button>
       <button type="button" class="ghost-btn" id="plAddJ" style="justify-content:center;">+ Jogo</button>
     </div>
+    <button type="button" class="ghost-btn" id="plAddGR" style="justify-content:center;width:100%;margin-top:8px;">🧤 + Treino de guarda-redes</button>
     <button type="button" class="ghost-btn" id="plAddO" style="justify-content:center;width:100%;margin-top:8px;">+ Outra atividade</button>
     <div class="field-label">Pré-visualização do cartaz</div>
     <canvas id="plCanvas" width="${POSTER_W}" height="${POSTER_H}" style="width:100%;height:auto;border-radius:14px;border:1px solid rgba(255,255,255,0.1);"></canvas>
@@ -2321,6 +2346,7 @@ function openPlanoEditor(id){
   plRedraw();
   document.getElementById('plAddT').onclick = ()=>{ sync(); pl.items.push({id:uid(), kind:'treino', day:'Terça-feira', start:'18:30', end:'19:45', place:lastPlace()}); paintItems(); };
   document.getElementById('plAddJ').onclick = ()=>{ sync(); pl.items.push({id:uid(), kind:'jogo', day:'Sábado', start:'09:00', comp:'', opp:'', home:true, place:LOCAL_CASA}); paintItems(); };
+  document.getElementById('plAddGR').onclick = ()=>{ sync(); pl.items.push({id:uid(), kind:'gr', day:'Quarta-feira', start:'18:00', end:'', place:''}); paintItems(); };
   document.getElementById('plAddO').onclick = ()=>{ sync(); pl.items.push({id:uid(), kind:'outra', titulo:'', day:'Sexta-feira', start:'20:00', end:'', place:'', nota:''}); paintItems(); };
   const persist = async ()=>{
     sync();
@@ -6258,7 +6284,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2027.01.02-e';
+const APP_VERSAO = 'v2027.01.02-f';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
