@@ -2985,7 +2985,7 @@ function renderFicha(subhead, wrap, fab){
   else fichaDocs(p, body);
 }
 /* ---- Ficha › Dados (secções) ---- */
-const FICHA_INTERNOS = ['licenca'];   // campos que nunca vão nas fichas/links para os pais
+const FICHA_INTERNOS = ['licenca','isento'];   // campos que nunca vão nas fichas/links para os pais
 const HABILIT = ['Pré-escolar','1.º ciclo (1.º–4.º ano)','2.º ciclo (5.º–6.º ano)','3.º ciclo (7.º–9.º ano)','Secundário (10.º–12.º ano)','Ensino superior'];
 let _fichaDirty = false, _fichaOpen = null;
 function nifOk(n){ if(!/^\d{9}$/.test(n)) return false; const d = n.split('').map(Number); let s = 0; for(let i=0;i<8;i++) s += d[i]*(9-i); let c = 11-(s%11); if(c>=10) c = 0; return c===d[8]; }
@@ -3011,7 +3011,7 @@ function fichaCampos(p){
     ['Informações do atleta','⚽',[
       ['altura','Altura (cm)',T,{attrs:'inputmode="decimal" maxlength="5"'}],['peso','Peso (kg)',T,{attrs:'inputmode="decimal" maxlength="5"'}],
       ['@imc','IMC (calculado)'],['posicao','Posição que ocupa','sel',{opts:['Guarda-redes','Defesa','Médio','Avançado']}],
-      ['pe','Jogo de pé / mão forte','sel',{opts:['Direito','Esquerdo','Ambos']}],['licenca','N.º de licença (uso interno)',T],
+      ['pe','Jogo de pé / mão forte','sel',{opts:['Direito','Esquerdo','Ambos']}],['licenca','N.º de licença (uso interno)',T],['isento','Mensalidade (— = paga normalmente)','sel',{opts:['ISENTO']}],
       ['tamanho','Tamanho do equipamento',T],['@y',''],
       ['saude','Saúde (alergias, medicação, cuidados)','area',{full:1}]]],
     ['Morada e contactos','🏠',[
@@ -4694,6 +4694,7 @@ function buildJogoPDF(g){
    MENU 4 — MENSALIDADES
    =================================================================== */
 let mensView = 'lista';
+function ehIsento(p){ return !!(p && p.isento); }
 function mensMapaHtml(){
   const ep = getEpoca(), y = parseInt(ep.slice(0,4),10);
   const cols = [9,10,11,12,1,2,3,4,5,6].map(m=>({m, key:(m>=7?y:y+1)+'-'+String(m).padStart(2,'0')}));
@@ -4708,11 +4709,12 @@ function mensMapaHtml(){
   const th = 'padding:6px 4px;text-align:center;font-size:11px;';
   const head = cols.map(c=>`<th style="${th}${c.m===1?'border-left:6px solid #000;':''}">${MESES_ABR[c.m-1]}</th>`).join('');
   const rows = lista.map(p=>`<tr><td style="padding:6px 8px;white-space:nowrap;font-weight:600;">${escapeHtml(p.name)}</td>${cols.map(c=>{
-    const ok = pago[p.id] && pago[p.id][c.key], iso = !ok && p.inicio && c.key < p.inicio;
+    const ok = pago[p.id] && pago[p.id][c.key], iso = !ok && p.inicio && c.key < p.inicio, ise = !ok && ehIsento(p);
+    if(ise) return `<td style="padding:6px 2px;text-align:center;font-size:9px;font-weight:700;${c.m===1?'border-left:6px solid #000;':''}background:#7a5cc7;color:#fff;">ISENTO</td>`;
     return `<td style="padding:6px 2px;text-align:center;font-size:10px;font-weight:700;${c.m===1?'border-left:6px solid #000;':''}background:${ok?'#0b8fd0':iso?'#5a5a5a':'#86a56c'};color:${ok||iso?'#fff':'transparent'};">${ok?'PAGO':iso?'—':'·'}</td>`;
   }).join('')}</tr>`).join('');
   const tot = cols.map(c=>lista.filter(p=>pago[p.id]&&pago[p.id][c.key]).length);
-  return `<div class="card-sub" style="margin:4px 0 8px;">Mapa de mensalidades · época ${escapeHtml(ep)} · <span style="color:#0b8fd0;font-weight:700;">azul = pago</span> · <span style="color:#86a56c;font-weight:700;">verde = em falta</span> · <span style="color:#9a9a9a;font-weight:700;">cinzento = ainda não estava no clube</span></div>
+  return `<div class="card-sub" style="margin:4px 0 8px;">Mapa de mensalidades · época ${escapeHtml(ep)} · <span style="color:#0b8fd0;font-weight:700;">azul = pago</span> · <span style="color:#86a56c;font-weight:700;">verde = em falta</span> · <span style="color:#a48bec;font-weight:700;">roxo = isento</span> · <span style="color:#9a9a9a;font-weight:700;">cinzento = ainda não estava no clube</span></div>
   <div style="overflow-x:auto;"><table style="border-collapse:separate;border-spacing:2px;width:100%;font-size:12px;"><thead><tr><th style="${th}text-align:left;">Atleta</th>${head}</tr></thead><tbody>${rows}<tr><td style="padding:6px 8px;font-weight:700;">Total pagos</td>${tot.map((n,i)=>`<td style="text-align:center;font-weight:700;${cols[i].m===1?'border-left:6px solid #000;':''}">${n}</td>`).join('')}</tr></tbody></table></div>`;
 }
 function renderMensalidades(subhead, wrap, fab){
@@ -5013,7 +5015,7 @@ function openNewMensalidadeSheet(){
   openSheetRaw(`
     <h2>Nova mensalidade</h2>
     <div class="field-label">Jogador</div>
-    <select id="mPlayer">${userData.players.map(p=>`<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('')}</select>
+    <select id="mPlayer">${userData.players.map(p=>`<option value="${p.id}">${escapeHtml(p.name)}${ehIsento(p)?' (isento)':''}</option>`).join('')}</select>
     <div class="field-label">Data de pagamento</div>
     <input type="date" id="mDate" value="${todayISO()}">
     <div class="field-label">Meses a pagar (época ${escapeHtml(getEpoca())})</div>
@@ -5090,6 +5092,7 @@ function openNewMensalidadeSheet(){
     const total = parseFloat(document.getElementById('mAmount').value);
     const totalFinal = isNaN(total) ? valor*escolhidos.length : total;
     const player = findPlayerBy(p=>p.id===playerId);
+    if(ehIsento(player)){ showToast((player.name||'Este atleta')+' está isento de mensalidade', true); return; }
     /* o total reparte-se pelos meses (o último leva a diferença dos cêntimos) */
     let resto = Math.round(totalFinal*100);
     const base = Math.floor(resto/escolhidos.length);
@@ -6203,7 +6206,7 @@ function paintNatalCard(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', natalApply); else natalApply();
 const DEF_SECS = [['conta','👤 Conta'],['acessos','👥 Acessos'],['epoca','📅 Nova época'],['epocaedit','✏️ Editar época'],['atletas','👥 Atletas'],['adversarios','🛡️ Equipas adversárias'],['competicoes','🏆 Competições'],['patrocinios','🤝 Patrocínios'],['avisos','🎂 Aniversários'],['modelo2','📋 Modelo 2'],['impressora','🖨️ Impressora'],['copias','💾 Cópias'],['privacidade','🔒 Privacidade'],['admin','🔐 Administrador']];
-const APP_VERSAO = 'v2027.01.02-a';
+const APP_VERSAO = 'v2027.01.02-c';
 
 const DEF_LISTA = [
   ['Conta e acessos',[['conta','👤','Conta','O seu utilizador, email e palavra-passe'],['acessos','👥','Acessos','Treinadores e diretores com acesso']]],
